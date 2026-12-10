@@ -13,7 +13,7 @@ npm run seed -- --samples         # roles, settings, categories, Nepal locations
 npm run dev                       # http://localhost:3000
 ```
 
-Sign in as Super Admin at `/super-admin/login` with the seed credentials, then **change the password** (Admin accounts → reset is for admins; use "Forgot password" for the Super Admin) and fill in **Settings → Company & tax** (PAN required to issue invoices).
+Sign in as Super Admin at `/login` with the seed credentials, then **change the password** (Admin accounts → reset is for admins; use "Forgot password" for the Super Admin) and fill in **Settings → Company & tax** (PAN required to issue invoices).
 
 | Command | Purpose |
 |---|---|
@@ -21,6 +21,7 @@ Sign in as Super Admin at `/super-admin/login` with the seed credentials, then *
 | `npm test` | Unit tests (pricing engine, permissions) |
 | `npm run typecheck` / `lint` | Static checks |
 | `npm run seed [-- --samples]` | Idempotent seed |
+| `npm run migrate:mart [-- --apply]` | Update a database created under the old "MantraSphere Store" name (previews unless `--apply`) |
 | `npm run test:e2e` | Playwright end-to-end flows (needs a running, seeded server on :3100) |
 
 ### Local testing without Atlas
@@ -62,10 +63,14 @@ scripts/seed.ts       idempotent seed
 tests/                Vitest unit tests
 ```
 
+### Images
+- Categories and products without an uploaded image show a bundled free photo for their category (`public/stock`, `src/lib/stock-images.ts`); product pages label it as illustrative. Uploading an image replaces it. Sources and licences: `PHOTO-CREDITS.md`.
+
 ### Security model
+- One sign-in page (`/login`) for customers, admins and the Super Admin, by email or username. The account type decides the session and destination (`src/lib/auth/redirects.ts`): customers go to the page they came from or `/account`; staff go to the dashboard page they asked for, or the first module they can view. Old `/admin/login` and `/super-admin/login` links redirect there. All account types share the same error message and limit (5 failed attempts per account per 15 minutes).
 - Separate HTTP-only, `SameSite=Lax`, `Secure` (prod) session cookies for customers (`ms_session`, 30 days) and staff (`ms_staff`, 12 h). Sessions are stored hashed in MongoDB (revocable; revoked on password change, deactivation, suspension).
 - `src/proxy.ts` only redirects anonymous users; **real checks happen on the server** in every dashboard page (`dashPage()`), server action and route handler (`requirePermission(module, action)`).
-- RBAC: permissions are `module:action` strings (24 modules × view/create/edit/delete/approve/reject/publish/unpublish/export/import/manage_settings). Effective = role ∪ individual grants. Super Admin bypasses checks.
+- RBAC: permissions are `module:action` strings (25 modules × view/create/edit/delete/approve/reject/publish/unpublish/export/import/manage_settings). Effective = role ∪ individual grants. Super Admin bypasses checks.
 - Privilege escalation guards: admins cannot edit themselves, their own role, create Super Admins, or grant permissions they don't hold. Only the Super Admin can change the promotion approval policy.
 - bcrypt (cost 12) passwords; Mongo-backed rate limiting on login, registration, reset, checkout, coupons, uploads; no account enumeration on reset.
 - Zod validation on all input; uploads validated by magic bytes and size; CMS content rendered as text (no HTML injection); spreadsheet formula-injection neutralised on export; same-origin checks on mutating route handlers (server actions have built-in origin checks).
@@ -82,6 +87,12 @@ tests/                Vitest unit tests
 A campaign is publicly visible only when `approved` **and** published **and** `startsAt ≤ now < endsAt` (`liveFilter()` — single definition). Scheduling therefore needs no cron; the cron job (`vercel.json`, every 15 min) only sends start/expiry notifications, back-in-stock emails and abandoned-cart reminders (opted-in customers only). On Vercel Hobby, crons run at most daily — change the schedule accordingly.
 
 Approval workflow: when "require approval" is on, anything an Admin submits is `pending` and hidden until the Super Admin (or another approver — never the creator) approves. Editing an approved campaign as an Admin sends it back to pending.
+
+### Homepage hero
+Managed in **Hero & Promo Banners**. Promotional banners (`position: hero`) and festival campaigns flagged for the homepage show while live; default banners (`hero_default`) show when nothing is live, and the built-in samples in `src/lib/hero.ts` (images in `public/hero`) show until default banners are created. The mode (automatic / both / default only), autoplay and interval need `banners:manage_settings`.
+
+### Contact, social links and inquiries
+Contact details, map, support hours and social links are edited under **Customer Support → Contact & Social Links** (`support:manage_settings`). Blank values are hidden from customers; with `DEMO_MODE=true` and no details saved, clearly labelled placeholders are shown instead. Contact form messages arrive in **Customer Inquiries** and are emailed to the admin notification addresses when SMTP is configured.
 
 ### Orders & stock
 Checkout runs in a MongoDB transaction: conditional stock decrements (`stock >= qty`), flash-sale quantity decrements, coupon usage-limit increment and order creation succeed or fail together — no overselling. Cancellations/rejections/returns restore stock exactly once (`stockRestored` flag). Every stock change is written to the inventory ledger.

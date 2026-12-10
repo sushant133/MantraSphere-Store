@@ -22,7 +22,7 @@ export async function requireCustomerPage(next = "/account"): Promise<CustomerSe
 
 export async function requireStaffPage(portal: "admin" | "super-admin"): Promise<StaffSession> {
   const s = await getStaff();
-  if (!s) redirect(`/${portal}/login`);
+  if (!s) redirect(`/login?next=${encodeURIComponent(`/${portal}`)}`);
   if (portal === "super-admin" && !s.isSuperAdmin) redirect("/admin");
   if (portal === "admin" && s.isSuperAdmin) redirect("/super-admin");
   return s;

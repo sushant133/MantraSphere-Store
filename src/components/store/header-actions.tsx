@@ -1,14 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, GitCompare, Headset, Heart, HelpCircle, Mail, MapPinned, RotateCcw, ShoppingCart, Truck, User, type LucideIcon } from "lucide-react";
+import { Bell, GitCompare, Heart, ShoppingCart, User, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { HELP_LINKS } from "@/lib/store-nav";
 
 const iconCls = "relative rounded-full p-2 text-navy transition-colors hover:bg-navy-50 sm:p-2.5";
-const HELP_ICONS: Record<(typeof HELP_LINKS)[number]["icon"], LucideIcon> = { mail: Mail, faq: HelpCircle, truck: Truck, return: RotateCcw, track: MapPinned, support: Headset };
 
 function Count({ n }: { n: number }) {
   if (n <= 0) return null;
@@ -37,25 +34,7 @@ export function HeaderActions({ firstName, cartCount, unread }: { firstName: str
   const account = (path: string) => (firstName ? path : `/login?next=${path}`);
   return (
     <TooltipProvider delay={200}>
-      <nav aria-label="Account and cart" className="ml-auto flex items-center sm:gap-1">
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger render={<DropdownMenuTrigger aria-label="Help & Support" className={cn(iconCls, "hidden md:block data-popup-open:bg-navy-50")} />}>
-              <Headset className="size-5" />
-            </TooltipTrigger>
-            <TooltipContent side="bottom">Help & Support</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end" sideOffset={8} className="w-60 p-2">
-            {HELP_LINKS.map((l) => {
-              const Icon = HELP_ICONS[l.icon];
-              return (
-                <DropdownMenuItem key={l.href} render={<Link href={l.href} />} className="cursor-pointer gap-3 px-3 py-2.5 text-navy">
-                  <Icon className="text-brand" /> {l.label}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <nav aria-label="Account and cart" className="ml-auto flex shrink-0 items-center lg:gap-1">
         <IconLink href="/compare" label="Compare Products" icon={GitCompare} className="hidden lg:block" />
         <IconLink href={account("/account/notifications")} label="Notifications" detail={unread ? `${unread} unread` : undefined} icon={Bell} count={unread} />
         <IconLink href={account("/account/wishlist")} label="Wishlist" icon={Heart} />

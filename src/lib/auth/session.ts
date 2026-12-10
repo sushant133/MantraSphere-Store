@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/db";
-import { Session, User, Role, LoginEvent } from "@/models/user";
+import { Session, User, Role, LoginEvent, type UserDoc } from "@/models/user";
 import { effectivePermissions } from "@/lib/permissions";
 
 export const CUSTOMER_COOKIE = "ms_session";
@@ -114,7 +114,12 @@ export const getStaff = cache(async (): Promise<StaffSession | null> => {
   const session = await loadSession("staff");
   if (!session) return null;
   const user = await User.findById(session.user).lean();
-  if (!user || (user.kind !== "admin" && user.kind !== "super_admin") || user.status !== "active") return null;
+  if (!user || user.kind === "customer" || user.status !== "active") return null;
+  return toStaffSession(user);
+});
+
+/** Resolves a staff user's role and effective permissions. The caller has already checked kind and status. */
+export async function toStaffSession(user: UserDoc): Promise<StaffSession> {
   const isSuperAdmin = user.kind === "super_admin";
   let roleName = isSuperAdmin ? "Super Admin" : "Admin";
   let rolePerms: string[] = [];
@@ -131,12 +136,12 @@ export const getStaff = cache(async (): Promise<StaffSession | null> => {
     email: user.email,
     username: user.username ?? undefined,
     avatar: user.avatar ?? undefined,
-    kind: user.kind,
+    kind: isSuperAdmin ? "super_admin" : "admin",
     isSuperAdmin,
     roleName,
     permissions: isSuperAdmin ? new Set() : effectivePermissions(rolePerms, user.permissions ?? []),
   };
-});
+}
 
 export async function recordLoginEvent(data: {
   user?: string;

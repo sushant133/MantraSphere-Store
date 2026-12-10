@@ -1,3 +1,4 @@
+import { SafeImage } from "@/components/shared/safe-image";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Tag } from "lucide-react";
@@ -24,8 +25,7 @@ export default async function OffersPage() {
             <Link key={String(p._id)} href={`/offers/${p.slug}`} className="group overflow-hidden rounded-2xl bg-white ring-1 ring-navy/8 transition hover:shadow-lg">
               <div className="relative h-36 bg-gradient-to-br from-navy to-navy-600">
                 {(p.bannerImage || p.desktopBanner) && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={(p.bannerImage || p.desktopBanner)!} alt="" className="size-full object-cover" />
+                  <SafeImage src={(p.bannerImage || p.desktopBanner)!} alt="" className="size-full object-cover" />
                 )}
                 {p.festivalName && <span className="absolute left-3 top-3 rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white">{p.festivalName}</span>}
               </div>

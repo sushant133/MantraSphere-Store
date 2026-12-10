@@ -8,8 +8,8 @@ test.describe("demo website logins", () => {
     await page.goto("/login");
     await expect(page.getByText("Forgot password?")).toHaveCount(0);
     await expect(page.getByText(process.env.DEMO_CUSTOMER_EMAIL!)).toBeVisible();
-    await page.getByRole("button", { name: "Use this login" }).click();
-    await page.getByRole("button", { name: "Log in" }).click();
+    await page.locator("li", { hasText: "Demo customer" }).getByRole("button", { name: "Use this login" }).click();
+    await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL("**/account");
     await expect(page.getByText(process.env.DEMO_CUSTOMER_EMAIL!)).toBeVisible();
   });
@@ -21,17 +21,26 @@ test.describe("demo website logins", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  for (const [label, portal, home] of [
-    ["Super Admin", "super-admin", /\/super-admin$/],
-    ["Admin (Order Manager)", "admin", /\/admin$/],
-  ] as const) {
-    test(`staff demo login: ${label}`, async ({ page }) => {
-      await page.goto(`/${portal}/login`);
-      await expect(page.getByText(/Forgot your password/)).toHaveCount(0);
-      await page.locator("li", { hasText: label }).getByRole("button", { name: "Use this login" }).click();
-      await page.getByRole("button", { name: "Sign in" }).click();
-      await page.waitForURL(home);
-      await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-    });
-  }
+  test("staff demo login: Admin (Order Manager)", async ({ page }) => {
+    await page.goto("/login");
+    await page.locator("li", { hasText: "Admin (Order Manager)" }).getByRole("button", { name: "Use this login" }).click();
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL(/\/admin$/);
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  });
+
+  test("the Super Admin login is never published, but still works", async ({ page }) => {
+    const id = process.env.SEED_SUPER_ADMIN_EMAIL!;
+    const pw = process.env.SEED_SUPER_ADMIN_PASSWORD!;
+    for (const path of ["/login", "/super-admin/login"]) {
+      await page.goto(path);
+      await expect(page.getByText("Demo customer")).toBeVisible();
+      const html = (await (await page.request.get(page.url())).text()) + (await page.content());
+      for (const secret of [id, pw, "Super Admin"]) expect(html.includes(secret)).toBe(false);
+    }
+    await page.locator('[name="identifier"]').fill(id);
+    await page.locator('[name="password"]').fill(pw);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL(/\/super-admin$/);
+  });
 });

@@ -111,7 +111,7 @@ function SlideView({ slide: s, active, first, label }: { slide: Slide; active: b
       aria-label={label}
       inert={!active}
       className={cn(
-        "relative flex min-h-[340px] w-full shrink-0 items-start sm:min-h-[400px] sm:items-center",
+        "relative flex min-h-[420px] w-full shrink-0 items-start sm:min-h-[400px] sm:items-center",
         s.theme === "orange" ? "bg-gradient-to-br from-brand to-brand-600" : s.theme === "light" ? "bg-gradient-to-br from-navy-50 to-white" : "bg-gradient-to-br from-navy via-navy-700 to-navy-600",
       )}
     >
@@ -132,7 +132,7 @@ function SlideView({ slide: s, active, first, label }: { slide: Slide; active: b
           />
         </picture>
       )}
-      {image && text && <div className="absolute inset-0 bg-gradient-to-b from-navy/85 via-navy/45 to-transparent sm:bg-gradient-to-r" />}
+      {image && text && <div className="absolute inset-0 bg-gradient-to-b from-navy/85 via-navy/45 to-transparent to-65% sm:bg-gradient-to-r sm:to-60%" />}
       {text && (
         <div className="relative z-10 max-w-xl px-6 pb-16 pt-8 sm:px-16 sm:py-12">
           <h2 className={cn("text-3xl font-extrabold leading-tight sm:text-5xl", onDark ? "text-white" : "text-navy")}>{s.heading}</h2>

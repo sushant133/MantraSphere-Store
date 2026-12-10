@@ -12,7 +12,8 @@ async function staffLogin(page: Page, portal: "admin" | "super-admin", id: strin
   await page.locator('[name="identifier"]').fill(id);
   await page.locator('[name="password"]').fill(pw);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL(new RegExp(`/${portal}$`));
+  // This admin has no dashboard permission, so sign-in opens Orders instead.
+  await page.waitForURL(portal === "admin" ? /\/admin\/orders$/ : /\/super-admin$/);
 }
 
 test.describe.serial("MantraSphere end-to-end", () => {

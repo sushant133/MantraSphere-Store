@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, PackageOpen, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SafeImage } from "./safe-image";
 import { formatNPR, discountPercent } from "@/lib/format";
 
 /**
@@ -23,12 +24,6 @@ export function Logo({ className, light = false, size = 40 }: { className?: stri
       <span className="sr-only">MantraSphere Mart</span>
     </span>
   );
-}
-
-/** The full logo artwork (with "Innovations Pvt. Ltd." text) for large placements. */
-export function LogoFull({ className, size = 160 }: { className?: string; size?: number }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/logo.png" alt="MantraSphere" width={size} height={Math.round((size * 591) / 533)} className={cn("object-contain", className)} />;
 }
 
 export function Price({ final, original, className, size = "md" }: { final: number; original?: number; className?: string; size?: "sm" | "md" | "lg" }) {
@@ -142,14 +137,12 @@ export function StatusBadge({ status, className }: { status: string; className?:
 }
 
 export function ProductImage({ src, alt, className }: { src?: string | null; alt: string; className?: string }) {
-  if (!src)
-    return (
-      <div className={cn("grid size-full place-items-center bg-gradient-to-br from-navy-50 to-white text-navy/40", className)} aria-label={alt}>
-        <PackageOpen className="size-1/3" />
-      </div>
-    );
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} loading="lazy" className={cn("size-full object-contain", className)} />;
+  const empty = (
+    <div role="img" className={cn("grid size-full place-items-center bg-gradient-to-br from-navy-50 to-white text-navy/40", className)} aria-label={alt}>
+      <PackageOpen className="size-1/3" />
+    </div>
+  );
+  return src ? <SafeImage src={src} alt={alt} className={cn("size-full object-contain", className)} fallback={empty} /> : empty;
 }
 
 export function Stars({ value, className }: { value: number; className?: string }) {

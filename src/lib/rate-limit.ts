@@ -23,3 +23,9 @@ export async function rateLimit(bucket: string, limit: number, windowSeconds: nu
     throw new RateLimitError("Too many attempts. Please wait a few minutes and try again.");
   }
 }
+
+/** Forgets earlier attempts, e.g. after a successful sign-in, so only failures count towards a lockout. */
+export async function clearRateLimit(bucket: string, windowSeconds: number, identity: string): Promise<void> {
+  await connectDB();
+  await RateLimit.deleteOne({ key: `${bucket}:${identity}:${Math.floor(Date.now() / (windowSeconds * 1000))}` });
+}

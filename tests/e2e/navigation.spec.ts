@@ -16,15 +16,36 @@ test.describe("category navigation (desktop)", () => {
     await expect(menu).toHaveCount(0);
   });
 
-  test("hovering a category opens its panel; leaving closes it", async ({ page }) => {
+  test("hovering never opens the menu or covers the hero", async ({ page }) => {
     await page.goto("/");
+    const bar = page.getByRole("navigation", { name: "Product categories" });
+    const hero = page.getByRole("region", { name: "Offers and promotions" });
+    const before = await hero.boundingBox();
+    for (const item of [bar.getByRole("button", { name: "All Categories" }), bar.getByRole("link", { name: "Home Appliances" }), bar.getByRole("link", { name: "Electronics" })]) {
+      await item.hover();
+      await page.waitForTimeout(400);
+      await expect(page.locator("#category-menu")).toHaveCount(0);
+    }
+    expect(await hero.boundingBox()).toEqual(before);
+  });
+
+  test("closes on a second click, an outside click and scrolling, without moving the page", async ({ page }) => {
+    await page.goto("/");
+    const trigger = page.getByRole("button", { name: "All Categories" });
     const menu = page.locator("#category-menu");
-    await page.getByRole("navigation", { name: "Product categories" }).getByRole("link", { name: "Home Appliances" }).hover();
-    await expect(menu.getByRole("link", { name: "Refrigerators" })).toBeVisible();
-    await menu.getByRole("link", { name: "Refrigerators" }).hover();
-    await page.waitForTimeout(400);
+    const hero = page.getByRole("region", { name: "Offers and promotions" });
+    const before = await hero.boundingBox();
+    await trigger.click();
     await expect(menu).toBeVisible();
-    await page.mouse.move(640, 790);
+    expect(await hero.boundingBox()).toEqual(before);
+    await trigger.click();
+    await expect(menu).toHaveCount(0);
+    await trigger.click();
+    await page.mouse.click(1270, 780);
+    await expect(menu).toHaveCount(0);
+    await trigger.click();
+    await page.mouse.move(1200, 700);
+    await page.mouse.wheel(0, 300);
     await expect(menu).toHaveCount(0);
   });
 

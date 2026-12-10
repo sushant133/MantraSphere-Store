@@ -20,17 +20,15 @@ export function demoCustomerLogins(): DemoLogin[] {
   return [pair("Demo customer", "DEMO_CUSTOMER_EMAIL", "DEMO_CUSTOMER_PASSWORD")].filter(Boolean) as DemoLogin[];
 }
 
+/** Shown on the public login page, so the Super Admin is deliberately not listed. */
 export function demoStaffLogins(): DemoLogin[] {
   if (!DEMO_MODE) return [];
-  return [
-    pair("Super Admin", "SEED_SUPER_ADMIN_EMAIL", "SEED_SUPER_ADMIN_PASSWORD"),
-    pair("Admin (Order Manager)", "DEMO_ADMIN_EMAIL", "DEMO_ADMIN_PASSWORD"),
-  ].filter(Boolean) as DemoLogin[];
+  return [pair("Admin (Order Manager)", "DEMO_ADMIN_EMAIL", "DEMO_ADMIN_PASSWORD")].filter(Boolean) as DemoLogin[];
 }
 
-/** True for the shared demo accounts, whose passwords must stay as published. */
+/** True for the shared demo accounts and the Super Admin, whose passwords cannot be changed from the demo website. */
 export function isProtectedDemoEmail(email: string | null | undefined): boolean {
   if (!DEMO_MODE || !email) return false;
   const e = email.toLowerCase();
-  return [...demoCustomerLogins(), ...demoStaffLogins()].some((d) => d.email === e);
+  return e === process.env.SEED_SUPER_ADMIN_EMAIL?.trim().toLowerCase() || [...demoCustomerLogins(), ...demoStaffLogins()].some((d) => d.email === e);
 }

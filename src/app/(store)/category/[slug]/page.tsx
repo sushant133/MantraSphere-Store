@@ -4,7 +4,7 @@ import { connectDB } from "@/lib/db";
 import { Category } from "@/models/catalog";
 import { ProductListing } from "@/components/store/listing";
 import { getLiveBanners } from "@/services/promotions";
-import Link from "next/link";
+import { PromoBanner } from "@/components/store/promo-banner";
 
 export async function generateMetadata({ params }: PageProps<"/category/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -24,10 +24,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
     <>
       {banners[0] && (
         <div className="container-x pt-6">
-          <Link href={banners[0].link ?? "#"} className="block rounded-2xl bg-navy px-6 py-5 text-white">
-            <p className="text-lg font-bold">{banners[0].heading}</p>
-            {banners[0].subheading && <p className="text-sm text-white/80">{banners[0].subheading}</p>}
-          </Link>
+          <PromoBanner banner={banners[0]} className="sm:p-8" />
         </div>
       )}
       <ProductListing basePath={`/category/${slug}`} category={slug} searchParams={await searchParams} />

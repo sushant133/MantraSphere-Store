@@ -27,6 +27,7 @@ export function ActionForm({
   onSuccess,
   resetOnSuccess = false,
   successToast = true,
+  inlineError = false,
   ...rest
 }: {
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
@@ -35,6 +36,8 @@ export function ActionForm({
   onSuccess?: (state: Extract<ActionState, { ok: true }>) => void;
   resetOnSuccess?: boolean;
   successToast?: boolean;
+  /** Show a rejected submission as an alert above the fields instead of a toast. */
+  inlineError?: boolean;
 } & Omit<React.FormHTMLAttributes<HTMLFormElement>, "action" | "onSubmit">) {
   const [state, formAction] = useActionState(action, null);
   const router = useRouter();
@@ -50,7 +53,7 @@ export function ActionForm({
       if (state.redirect) router.push(state.redirect);
       else router.refresh();
     } else {
-      toast.error(state.message);
+      if (!inlineError) toast.error(state.message);
       if (ref.current && submitted.current) restoreValues(ref.current, submitted.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,6 +70,11 @@ export function ActionForm({
         className={className}
         {...rest}
       >
+        {inlineError && state && !state.ok && (
+          <p role="alert" className="rounded-lg bg-rose-50 px-3.5 py-3 text-sm text-rose-800 ring-1 ring-rose-200">
+            {state.message}
+          </p>
+        )}
         {children}
       </form>
     </FieldErrorsContext.Provider>

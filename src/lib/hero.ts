@@ -34,8 +34,8 @@ export const SAMPLE_SLIDES: readonly Slide[] = [
     subheading: "Electronics, appliances, cookware and household essentials, delivered across Nepal.",
     buttonText: "Start shopping",
     link: "/products",
-    desktopImage: "/hero/home-desktop.svg",
-    mobileImage: "/hero/home-mobile.svg",
+    desktopImage: "/hero/home-desktop.webp",
+    mobileImage: "/hero/home-mobile.webp",
     theme: "navy",
   },
   {
@@ -44,8 +44,8 @@ export const SAMPLE_SLIDES: readonly Slide[] = [
     subheading: "Rice cookers, mixers, kettles and cookware for everyday cooking.",
     buttonText: "Shop kitchen appliances",
     link: "/category/kitchen-appliances",
-    desktopImage: "/hero/kitchen-desktop.svg",
-    mobileImage: "/hero/kitchen-mobile.svg",
+    desktopImage: "/hero/kitchen-desktop.webp",
+    mobileImage: "/hero/kitchen-mobile.webp",
     theme: "orange",
   },
   {
@@ -54,8 +54,8 @@ export const SAMPLE_SLIDES: readonly Slide[] = [
     subheading: "Televisions, speakers and accessories from brands you know.",
     buttonText: "Shop electronics",
     link: "/category/electronics",
-    desktopImage: "/hero/electronics-desktop.svg",
-    mobileImage: "/hero/electronics-mobile.svg",
+    desktopImage: "/hero/electronics-desktop.webp",
+    mobileImage: "/hero/electronics-mobile.webp",
     theme: "navy",
   },
 ];

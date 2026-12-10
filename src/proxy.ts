@@ -18,9 +18,10 @@ export function proxy(request: NextRequest) {
 
   for (const portal of ["/super-admin", "/admin"]) {
     if (pathname === portal || pathname.startsWith(portal + "/")) {
-      if (pathname === `${portal}/login`) break;
       if (!request.cookies.has("ms_staff")) {
-        return NextResponse.redirect(new URL(`${portal}/login`, request.url));
+        const url = new URL("/login", request.url);
+        url.searchParams.set("next", pathname === `${portal}/login` ? portal : pathname + search);
+        return NextResponse.redirect(url);
       }
       break;
     }

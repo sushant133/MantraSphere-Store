@@ -4,6 +4,7 @@ import { Price, ProductImage, Stars } from "@/components/shared/misc";
 import { discountPercent } from "@/lib/format";
 import { QuickAddButton, WishlistButton, Countdown } from "./client-bits";
 import { cn } from "@/lib/utils";
+import { isStockImage } from "@/lib/stock-images";
 
 export function ProductCard({ p, wishlisted, className }: { p: CardProduct; wishlisted?: boolean; className?: string }) {
   const pct = discountPercent(p.regularPrice, p.finalPrice);
@@ -15,7 +16,7 @@ export function ProductCard({ p, wishlisted, className }: { p: CardProduct; wish
       )}
     >
       <Link href={`/products/${p.slug}`} aria-label={p.name} className="absolute inset-0 z-[1] rounded-2xl focus-visible:ring-3 focus-visible:ring-ring/50" />
-      <div className="relative aspect-square overflow-hidden bg-surface p-4">
+      <div className={cn("relative aspect-square overflow-hidden bg-surface", !isStockImage(p.image) && "p-4")}>
         <ProductImage src={p.image} alt={p.name} className="transition duration-300 group-hover:scale-105" />
         <div className="absolute left-2.5 top-2.5 flex flex-col gap-1">
           {pct > 0 && <span className="rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-bold text-white">-{pct}%</span>}

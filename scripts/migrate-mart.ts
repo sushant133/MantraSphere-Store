@@ -16,7 +16,9 @@ async function main() {
   if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is not set");
   const apply = process.argv.includes("--apply");
   await mongoose.connect(process.env.MONGODB_URI);
+  let changes = 0;
   const step = async (label: string, run: () => Promise<unknown>) => {
+    changes++;
     console.log(`${apply ? "Updating" : "Would update"}: ${label}`);
     if (apply) await run();
   };
@@ -28,7 +30,7 @@ async function main() {
   for (const p of await CmsPage.find({ body: { $regex: OLD } }).lean())
     await step(`page "${p.title}": ${OLD} → ${NEW}`, () => CmsPage.updateOne({ _id: p._id }, { $set: { body: p.body!.replaceAll(OLD, NEW) } }));
 
-  console.log(apply ? "Done." : "Nothing was changed. Run again with --apply to make these updates.");
+  console.log(!changes ? "Already up to date." : apply ? "Done." : "Nothing was changed. Run again with --apply to make these updates.");
   await mongoose.disconnect();
 }
 

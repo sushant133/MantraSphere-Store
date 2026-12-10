@@ -27,12 +27,7 @@ export const password = z
 
 /* ---------------------------------- Auth ---------------------------------- */
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
-  password: z.string().min(1, "Password is required").max(128),
-});
-
-export const staffLoginSchema = z.object({
-  identifier: z.string().trim().toLowerCase().min(3, "Enter your email or username").max(120),
+  identifier: z.string().trim().toLowerCase().min(3, "Enter your email or username").max(160),
   password: z.string().min(1, "Password is required").max(128),
 });
 

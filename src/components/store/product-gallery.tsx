@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ProductImage } from "@/components/shared/misc";
 import { cn } from "@/lib/utils";
+import { isStockImage } from "@/lib/stock-images";
 
 export function ProductGallery({ images, name }: { images: { url: string; alt?: string }[]; name: string }) {
   const [active, setActive] = useState(0);
@@ -19,14 +20,13 @@ export function ProductGallery({ images, name }: { images: { url: string; alt?: 
               className={cn("size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-white p-1 sm:size-20", i === active ? "border-brand" : "border-transparent ring-1 ring-navy/10")}
               aria-label={`Show image ${i + 1}`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img.url} alt="" className="size-full object-contain" />
+              <ProductImage src={img.url} alt="" />
             </button>
           ))}
         </div>
       )}
       <div
-        className="relative aspect-square flex-1 cursor-zoom-in overflow-hidden rounded-2xl bg-white p-6 ring-1 ring-navy/8"
+        className={cn("relative aspect-square min-w-0 flex-1 overflow-hidden rounded-2xl bg-white ring-1 ring-navy/8", current && !isStockImage(current.url) && "p-6 md:cursor-zoom-in")}
         onMouseMove={(e) => {
           if (!current) return;
           const r = e.currentTarget.getBoundingClientRect();
@@ -35,7 +35,8 @@ export function ProductGallery({ images, name }: { images: { url: string; alt?: 
         onMouseLeave={() => setZoom(null)}
       >
         <ProductImage src={current?.url} alt={current?.alt || name} />
-        {zoom && current && (
+        {isStockImage(current?.url) && <p className="absolute bottom-3 left-3 rounded-md bg-white/90 px-2.5 py-1 text-xs text-navy">Illustrative photo. The actual product may look different.</p>}
+        {zoom && current && !isStockImage(current.url) && (
           <div
             className="pointer-events-none absolute inset-0 hidden bg-white bg-no-repeat md:block"
             style={{ backgroundImage: `url(${current.url})`, backgroundSize: "220%", backgroundPosition: `${zoom.x}% ${zoom.y}%` }}

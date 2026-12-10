@@ -9,6 +9,10 @@ import { getLiveBanners, getLiveFlashSales, getLivePromotions } from "@/services
 import { productsByFilter, productsByIds, listProducts } from "@/services/catalog";
 import { getCustomer } from "@/lib/auth/session";
 import { HERO_INTERVAL, pickHeroSlides, type Slide } from "@/lib/hero";
+import { imageOrStock } from "@/lib/stock-images";
+import { SafeImage } from "@/components/shared/safe-image";
+import { CategoryImage } from "@/components/store/category-nav";
+import { PromoBanner } from "@/components/store/promo-banner";
 import { HeroSlider } from "@/components/store/hero-slider";
 import { ProductCard, ProductGrid, SectionHeading, ProductGridSkeleton } from "@/components/store/product-card";
 import { Countdown } from "@/components/store/client-bits";
@@ -143,12 +147,7 @@ async function Categories({ title, limit }: { title: string; limit: number }) {
         {cats.map((c) => (
           <Link key={String(c._id)} href={`/category/${c.slug}`} className="group flex flex-col items-center gap-2 rounded-2xl bg-white p-3 text-center ring-1 ring-navy/8 transition hover:-translate-y-0.5 hover:ring-brand">
             <span className="grid aspect-square w-full place-items-center overflow-hidden rounded-xl bg-navy-50">
-              {c.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={c.image} alt="" className="size-full object-cover" />
-              ) : (
-                <span className="text-2xl font-bold text-navy/50 group-hover:text-brand">{c.name.charAt(0)}</span>
-              )}
+              <CategoryImage src={imageOrStock(c.image, [c.slug])} name={c.name} className="text-2xl transition duration-300 group-hover:scale-105" />
             </span>
             <span className="line-clamp-2 text-xs font-medium text-navy sm:text-sm">{c.name}</span>
           </Link>
@@ -201,8 +200,7 @@ async function FestivalOffers({ title, limit }: { title: string; limit: number }
         {promos.map((p) => (
           <Link key={String(p._id)} href={`/offers/${p.slug}`} className="group relative overflow-hidden rounded-2xl bg-navy p-6 text-white">
             {(p.bannerImage || p.desktopBanner) && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={(p.bannerImage || p.desktopBanner)!} alt="" className="absolute inset-0 size-full object-cover opacity-40 transition group-hover:scale-105" />
+              <SafeImage src={(p.bannerImage || p.desktopBanner)!} alt="" className="absolute inset-0 size-full object-cover opacity-40 transition group-hover:scale-105" />
             )}
             <div className="relative">
               {p.festivalName && <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold">{p.festivalName}</span>}
@@ -233,10 +231,7 @@ async function ProductRow({ title, href, filter, sort, limit }: { title: string;
       <SectionHeading title={title} href={href} />
       <ProductGrid products={products} />
       {title && mid.length > 0 && href.includes("featured") && (
-        <Link href={mid[0].link ?? "#"} className="mt-8 block overflow-hidden rounded-2xl bg-navy p-6 text-white sm:p-10">
-          <p className="text-2xl font-bold">{mid[0].heading}</p>
-          {mid[0].subheading && <p className="mt-1 text-white/80">{mid[0].subheading}</p>}
-        </Link>
+        <PromoBanner banner={mid[0]} className="mt-8" />
       )}
     </section>
   );
@@ -264,8 +259,7 @@ async function Brands({ title, limit }: { title: string; limit: number }) {
         {brands.map((b) => (
           <Link key={String(b._id)} href={`/brands/${b.slug}`} className="grid h-20 place-items-center rounded-xl bg-white px-4 ring-1 ring-navy/8 transition hover:ring-brand">
             {b.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={b.logo} alt={b.name} className="max-h-10 object-contain grayscale transition hover:grayscale-0" />
+              <SafeImage src={b.logo} alt={b.name} className="max-h-10 max-w-full object-contain grayscale transition hover:grayscale-0" fallback={<span className="text-base font-bold tracking-wide text-navy">{b.name}</span>} />
             ) : (
               <span className="text-base font-bold tracking-wide text-navy">{b.name}</span>
             )}

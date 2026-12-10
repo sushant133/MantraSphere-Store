@@ -84,7 +84,7 @@ export async function saveAdminAction(_: unknown, fd: FormData): Promise<ActionR
     await sendEmail(data.email, "Your MantraSphere admin account", [
       `Hi ${data.name},`,
       "An admin account has been created for you on MantraSphere Mart. Your administrator will share your initial password separately. Please change it after your first sign-in.",
-    ], { label: "Sign in", url: appUrl("/admin/login") });
+    ], { label: "Sign in", url: appUrl("/login") });
     return { ok: true, message: "Admin created", redirect: `../admins/${user._id}` };
   });
 }

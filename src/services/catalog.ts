@@ -5,6 +5,7 @@ import { connectDB } from "@/lib/db";
 import { Product, Category, Brand } from "@/models/catalog";
 import { escapeRegex } from "@/lib/format";
 import { priceProduct, type PricingPromotion, type PricingFlashItem } from "@/lib/pricing";
+import { imageOrStock } from "@/lib/stock-images";
 import { getPricingPromotions, getFlashItemMap } from "./promotions";
 
 export type CardProduct = {
@@ -97,10 +98,19 @@ export async function pricingContext() {
 
 export async function toCards(docs: LeanProduct[]): Promise<CardProduct[]> {
   const { promos, flashMap } = await pricingContext();
-  return docs.map((d) => toCard(d, promos, flashMap));
+  const image = await productImageResolver();
+  return docs.map((d) => ({ ...toCard(d, promos, flashMap), image: image(d) }));
 }
 
 /* ------------------------------- Categories ------------------------------- */
+
+/** Main image of a product: its own upload, or a stock photo for its category. */
+export const productImageResolver = cache(async () => {
+  await connectDB();
+  const slugs = new Map((await Category.find().select("slug").lean()).map((c) => [String(c._id), c.slug]));
+  return (p: { images?: { url: string }[] | null; category?: unknown; categoryPath?: unknown[] | null }) =>
+    imageOrStock(p.images?.[0]?.url, [p.category, ...[...(p.categoryPath ?? [])].reverse()].map((id) => slugs.get(String(id))));
+});
 
 export type CategoryNode = { id: string; name: string; slug: string; image?: string; icon?: string; parent: string | null; order: number; children: CategoryNode[] };
 
@@ -113,7 +123,7 @@ export const getCategoryTree = cache(async (includeUnpublished = false): Promise
       id: String(c._id),
       name: c.name,
       slug: c.slug,
-      image: c.image ?? undefined,
+      image: includeUnpublished ? (c.image ?? undefined) : imageOrStock(c.image, [c.slug]),
       icon: c.icon ?? undefined,
       parent: c.parent ? String(c.parent) : null,
       order: c.order ?? 0,
@@ -274,16 +284,17 @@ export async function searchSuggestions(q: string) {
   const term = q.trim().slice(0, 60);
   if (term.length < 2) return { products: [], categories: [] };
   const rx = term.length >= 4 ? fuzzyRegex(term) : new RegExp(escapeRegex(term), "i");
-  const [products, categories] = await Promise.all([
+  const [image, products, categories] = await Promise.all([
+    productImageResolver(),
     Product.find({ ...PUBLIC_PRODUCT, $or: [{ name: rx }, { sku: rx }, { tags: rx }] })
-      .select("name slug images sellingPrice discountPrice")
+      .select("name slug images category categoryPath sellingPrice discountPrice")
       .sort({ soldCount: -1 })
       .limit(6)
       .lean(),
     Category.find({ isPublished: true, name: rx }).select("name slug").limit(4).lean(),
   ]);
   return {
-    products: products.map((p) => ({ name: p.name, slug: p.slug, image: p.images?.[0]?.url, price: effectiveBasePrice(p) })),
+    products: products.map((p) => ({ name: p.name, slug: p.slug, image: image(p), price: effectiveBasePrice(p) })),
     categories: categories.map((c) => ({ name: c.name, slug: c.slug })),
   };
 }

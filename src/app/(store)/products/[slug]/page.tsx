@@ -7,7 +7,7 @@ import { Product, Review, Category } from "@/models/catalog";
 import { Wishlist } from "@/models/customer";
 import { getCustomer } from "@/lib/auth/session";
 import { priceProduct } from "@/lib/pricing";
-import { pricingContext, effectiveBasePrice, totalStock, productsByFilter, PUBLIC_PRODUCT } from "@/services/catalog";
+import { pricingContext, productImageResolver, effectiveBasePrice, totalStock, productsByFilter, PUBLIC_PRODUCT } from "@/services/catalog";
 import { getSettings } from "@/services/settings";
 import { ProductGallery } from "@/components/store/product-gallery";
 import { BuyBox, type BuyVariant } from "@/components/store/buy-box";
@@ -67,6 +67,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[slug
   ]);
   const orderedCrumbs = categoryPath.map((cid) => crumbs.find((c) => String(c._id) === cid)).filter(Boolean) as { name: string; slug: string }[];
   const stock = totalStock(p);
+  const stockPhoto = (await productImageResolver())(p);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -101,7 +102,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[slug
       </nav>
 
       <div className="grid gap-8 lg:grid-cols-2">
-        <ProductGallery images={p.images ?? []} name={p.name} />
+        <ProductGallery images={p.images?.length ? p.images : stockPhoto ? [{ url: stockPhoto }] : []} name={p.name} />
         <div>
           {p.brand && (
             <Link href={`/brands/${p.brand.slug}`} className="text-xs font-semibold uppercase tracking-wide text-brand hover:underline">

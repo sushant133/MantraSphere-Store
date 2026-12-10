@@ -10,7 +10,7 @@ import { Order } from "@/models/order";
 import { ShippingZone } from "@/models/system";
 import { getCustomer } from "@/lib/auth/session";
 import { calculateCart, type CartTotals, type CouponInput } from "@/lib/pricing";
-import { effectiveBasePrice } from "./catalog";
+import { effectiveBasePrice, productImageResolver } from "./catalog";
 import { getPricingPromotions, getFlashItemMap } from "./promotions";
 import { getSettings } from "./settings";
 
@@ -193,7 +193,7 @@ export async function buildCartView(opts: {
     : [];
   const byId = new Map(products.map((p) => [String(p._id), p]));
 
-  const [promos, flashMap] = await Promise.all([getPricingPromotions(couponCode), getFlashItemMap()]);
+  const [promos, flashMap, productImage] = await Promise.all([getPricingPromotions(couponCode), getFlashItemMap(), productImageResolver()]);
 
   const raw: (Omit<CartLineView, "unitPrice" | "finalUnitPrice" | "lineTotal"> & { basePrice: number; categoryPath: string[] })[] = [];
   let changed = false;
@@ -238,7 +238,7 @@ export async function buildCartView(opts: {
       variantId: it.variantId ? String(it.variantId) : undefined,
       name: p.name,
       slug: p.slug,
-      image: p.images?.[0]?.url,
+      image: productImage(p),
       variantLabel,
       sku,
       quantity,

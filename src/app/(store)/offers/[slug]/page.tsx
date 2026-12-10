@@ -1,3 +1,4 @@
+import { SafeImage } from "@/components/shared/safe-image";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import mongoose from "mongoose";
@@ -35,10 +36,7 @@ export default async function OfferPage({ params }: PageProps<"/offers/[slug]">)
     <div className="container-x py-6">
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-navy to-navy-600 text-white">
         {(p.desktopBanner || p.bannerImage) && (
-          <picture className="absolute inset-0">
-            {p.mobileBanner && <source media="(max-width: 640px)" srcSet={p.mobileBanner} />}
-            <img src={(p.desktopBanner || p.bannerImage)!} alt="" className="size-full object-cover opacity-40" />
-          </picture>
+          <SafeImage src={(p.desktopBanner || p.bannerImage)!} mobileSrc={p.mobileBanner} alt="" loading="eager" className="absolute inset-0 size-full object-cover opacity-40" />
         )}
         <div className="relative p-6 sm:p-10">
           {p.festivalName && <span className="rounded-full bg-brand px-3 py-1 text-xs font-semibold">{p.festivalName}</span>}

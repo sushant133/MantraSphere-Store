@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, Loader2 } from "lucide-react";
 import { formatNPR } from "@/lib/format";
+import { ProductImage } from "@/components/shared/misc";
 
 type Suggest = { products: { name: string; slug: string; image?: string; price: number }[]; categories: { name: string; slug: string }[] };
 
@@ -67,7 +68,7 @@ export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
           onFocus={() => setOpen(true)}
           placeholder="Search TVs, rice cookers, fans, cookware…"
           aria-label="Search products"
-          className="h-full flex-1 bg-transparent px-5 text-sm outline-none placeholder:text-muted-foreground"
+          className="h-full min-w-0 flex-1 bg-transparent px-5 text-sm outline-none placeholder:text-muted-foreground"
         />
         <button type="submit" className="mr-1 grid size-9 place-items-center rounded-full bg-brand text-white hover:bg-brand-600" aria-label="Search">
           {loading ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
@@ -91,8 +92,7 @@ export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
           {data.products.map((p) => (
             <Link key={p.slug} href={`/products/${p.slug}`} onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-2 hover:bg-surface">
               <span className="size-10 shrink-0 overflow-hidden rounded-md border bg-white">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {p.image ? <img src={p.image} alt="" className="size-full object-contain" /> : null}
+                <ProductImage src={p.image} alt="" />
               </span>
               <span className="flex-1 truncate text-sm">{p.name}</span>
               <span className="text-sm font-semibold text-navy">{formatNPR(p.price)}</span>

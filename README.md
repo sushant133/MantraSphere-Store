@@ -1,36 +1,102 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MantraSphere Mart
 
-## Getting Started
+E-commerce platform for Nepal: customer storefront, Admin dashboard (`/admin`) and Super Admin dashboard (`/super-admin`), backed by MongoDB.
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, Server Actions), TypeScript, Tailwind CSS 4, shadcn/ui (Base UI), MongoDB + Mongoose, Zod, React Hook Form, Cloudinary, Nodemailer, pdf-lib, ExcelJS, Recharts, Vitest.
+
+## Quick start
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local        # fill in MONGODB_URI, APP_URL, AUTH_SECRET, CRON_SECRET, SEED_SUPER_ADMIN_*
+npm run seed -- --samples         # roles, settings, categories, Nepal locations, CMS pages, Super Admin (+ sample products)
+npm run dev                       # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Sign in as Super Admin at `/super-admin/login` with the seed credentials, then **change the password** (Admin accounts → reset is for admins; use "Forgot password" for the Super Admin) and fill in **Settings → Company & tax** (PAN required to issue invoices).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Command | Purpose |
+|---|---|
+| `npm run dev` / `build` / `start` | Develop / build / serve |
+| `npm test` | Unit tests (pricing engine, permissions) |
+| `npm run typecheck` / `lint` | Static checks |
+| `npm run seed [-- --samples]` | Idempotent seed |
+| `npm run test:e2e` | Playwright end-to-end flows (needs a running, seeded server on :3100) |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Local testing without Atlas
+```bash
+npx tsx scripts/dev-db.ts            # throwaway local MongoDB replica set (port 27027, data in .devdb/)
+# put the printed MONGODB_URI in .env.local, plus APP_URL=http://localhost:3100 and SEED_SUPER_ADMIN_*
+npm run seed -- --samples && npm run build && npx next start -p 3100
+npm run test:e2e                     # register → COD checkout, admin RBAC, promotion approval
+npx tsx --conditions=react-server scripts/verify-db.ts   # stock-ledger consistency + 20-buyer oversell test (TEST DB ONLY)
+```
 
-## Learn More
+## Credentials you need to provide
 
-To learn more about Next.js, take a look at the following resources:
+| Service | Env vars | Without it |
+|---|---|---|
+| MongoDB Atlas | `MONGODB_URI` | App will not start |
+| Secrets | `AUTH_SECRET` (≥32 chars), `CRON_SECRET` | Guest order links / cron fail |
+| Cloudinary | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Uploads disabled; paste image URLs instead |
+| SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Emails are skipped (logged), never faked |
+| eSewa ePay v2 | `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY`, `ESEWA_ENV` | eSewa hidden at checkout |
+| Khalti KPG-2 | `KHALTI_SECRET_KEY`, `KHALTI_ENV` | Khalti hidden at checkout |
+| Fonepay | `FONEPAY_MERCHANT_CODE`, `FONEPAY_SECRET_KEY`, `FONEPAY_ENV` | Fonepay hidden at checkout |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+A gateway appears at checkout only when **both** its env credentials exist **and** it is enabled in Settings → Payment methods. Payments are marked paid only after server-to-server verification (eSewa status API, Khalti lookup, Fonepay verification). **Fonepay:** field order follows Fonepay's general merchant spec — confirm it against the integration document issued with your merchant account before going live.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Architecture
 
-## Deploy on Vercel
+```
+src/
+  app/(store)/        storefront + /account (customer)        — layout: header/footer
+  app/[portal]/       /admin and /super-admin (same pages; portal validated, permissions enforced)
+  app/api/            uploads, search, locations, payment callbacks, exports/imports, invoices, cron
+  actions/            server actions (store, auth, admin/*)   — every admin action calls requirePermission()
+  services/           business logic (catalog, cart, orders, promotions, analytics, reports, settings)
+  models/             Mongoose schemas
+  lib/                db, auth (sessions, guards), permissions, pricing engine, payments, audit, export
+  components/         store/, dashboard/, shared/, ui/ (shadcn)
+scripts/seed.ts       idempotent seed
+tests/                Vitest unit tests
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Security model
+- Separate HTTP-only, `SameSite=Lax`, `Secure` (prod) session cookies for customers (`ms_session`, 30 days) and staff (`ms_staff`, 12 h). Sessions are stored hashed in MongoDB (revocable; revoked on password change, deactivation, suspension).
+- `src/proxy.ts` only redirects anonymous users; **real checks happen on the server** in every dashboard page (`dashPage()`), server action and route handler (`requirePermission(module, action)`).
+- RBAC: permissions are `module:action` strings (24 modules × view/create/edit/delete/approve/reject/publish/unpublish/export/import/manage_settings). Effective = role ∪ individual grants. Super Admin bypasses checks.
+- Privilege escalation guards: admins cannot edit themselves, their own role, create Super Admins, or grant permissions they don't hold. Only the Super Admin can change the promotion approval policy.
+- bcrypt (cost 12) passwords; Mongo-backed rate limiting on login, registration, reset, checkout, coupons, uploads; no account enumeration on reset.
+- Zod validation on all input; uploads validated by magic bytes and size; CMS content rendered as text (no HTML injection); spreadsheet formula-injection neutralised on export; same-origin checks on mutating route handlers (server actions have built-in origin checks).
+- Audit log (append-only at the model layer) records logins/logouts, product/order/promotion/permission/settings/customer changes with before/after values and IP.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Pricing & promotions
+`src/lib/pricing.ts` is pure and unit-tested. Rules:
+1. One product-level discount per item: active flash sale wins; otherwise the highest-priority percentage/fixed promotion (ties → lowest price).
+2. One cart-level offer (cart %, BOGO or bundle) — the best one.
+3. Coupons only combine with promotions when the store setting, the coupon and every applied promotion all allow it; never with flash sales.
+4. Free delivery via promotion, coupon or zone/store threshold.
+5. VAT only when VAT-registered and enabled (inclusive or exclusive pricing).
+
+A campaign is publicly visible only when `approved` **and** published **and** `startsAt ≤ now < endsAt` (`liveFilter()` — single definition). Scheduling therefore needs no cron; the cron job (`vercel.json`, every 15 min) only sends start/expiry notifications, back-in-stock emails and abandoned-cart reminders (opted-in customers only). On Vercel Hobby, crons run at most daily — change the schedule accordingly.
+
+Approval workflow: when "require approval" is on, anything an Admin submits is `pending` and hidden until the Super Admin (or another approver — never the creator) approves. Editing an approved campaign as an Admin sends it back to pending.
+
+### Orders & stock
+Checkout runs in a MongoDB transaction: conditional stock decrements (`stock >= qty`), flash-sale quantity decrements, coupon usage-limit increment and order creation succeed or fail together — no overselling. Cancellations/rejections/returns restore stock exactly once (`stockRestored` flag). Every stock change is written to the inventory ledger.
+
+### Tax & invoices
+Invoices are numbered per Nepali fiscal year (`INV-2025-26-00001`, fiscal year approximated from 16 July — swap in an exact BS calendar if your auditor requires). Labelled **TAX INVOICE** with VAT breakdown only when the business is VAT-registered; otherwise a plain invoice with PAN. Have your accountant confirm invoice format compliance with IRD rules.
+
+## Deployment (Vercel)
+1. Create a MongoDB Atlas cluster; allow Vercel's IPs (or 0.0.0.0/0 with a strong DB password).
+2. Import the repo in Vercel, add all env vars (set `APP_URL` to the production URL; `*_ENV=production` for live gateways).
+3. Deploy, then run `npm run seed` once against the production DB from your machine.
+4. Register gateway callback URLs if your provider requires whitelisting: `${APP_URL}/api/payments/{esewa,khalti,fonepay}/callback`.
+
+## Before launch checklist
+- Replace sample products (`tag: sample`) with real catalogue & images; add your logo and 192/512 px PNG icons to `public/` and `src/app/manifest.ts`.
+- Review CMS pages (Privacy, Terms, Returns) with a legal advisor.
+- Verify municipality/ward data in Shipping → Locations (seeded for major cities only; customers can type any municipality).
+- Test each payment gateway end-to-end in sandbox mode.

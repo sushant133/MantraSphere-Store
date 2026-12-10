@@ -1,6 +1,6 @@
 /** Where to send people after sign-in. Pure, so every open-redirect and role rule is unit-tested. */
-import { DASHBOARD_NAV } from "../nav";
-import { hasPermission, type Principal } from "../permissions";
+import { DASHBOARD_NAV, canOpen } from "../nav";
+import type { Principal } from "../permissions";
 
 const PORTAL = /^\/(?:super-admin|admin)(?=[/?#]|$)/;
 const AUTH_PAGE = /^\/(?:login|register|forgot-password|reset-password)(?=[/?#]|$)/;
@@ -22,10 +22,10 @@ export function isStaffPath(next: unknown): boolean {
   return !!p && PORTAL.test(p);
 }
 
-/** Customers return to the store page they came from, otherwise to their account. */
-export function customerDestination(next?: unknown): string {
+/** Customers return to the store page that asked them to sign in (such as checkout), otherwise to the homepage. */
+export function customerDestination(next?: unknown, fallback = "/"): string {
   const p = localPath(next);
-  return p && !PORTAL.test(p) && !AUTH_PAGE.test(p) ? p : "/account";
+  return p && !PORTAL.test(p) && !AUTH_PAGE.test(p) ? p : fallback;
 }
 
 /**
@@ -39,6 +39,6 @@ export function staffDestination(staff: Principal, next?: unknown): string {
     const rest = p.replace(PORTAL, "");
     if (!/^\/?$/.test(rest) && !/^\/(?:login|forbidden)(?=[/?#]|$)/.test(rest)) return base + rest;
   }
-  const first = DASHBOARD_NAV.flatMap((g) => g.items).find((i) => hasPermission(staff, i.module, "view"));
+  const first = DASHBOARD_NAV.flatMap((g) => g.items).find((i) => canOpen(staff, i));
   return base + (first?.href ?? "");
 }

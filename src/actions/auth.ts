@@ -95,7 +95,7 @@ export async function registerAction(_: unknown, fd: FormData): Promise<ActionRe
       `Hi ${data.name},`,
       "Your MantraSphere Mart account is ready. Explore electronics, appliances and home essentials with delivery across Nepal.",
     ], { label: "Start shopping", url: appUrl("/") });
-    return { ok: true, message: "Account created successfully!", redirect: customerDestination(fd.get("next")) };
+    return { ok: true, message: "Account created successfully!", redirect: customerDestination(fd.get("next"), "/account") };
   });
 }
 

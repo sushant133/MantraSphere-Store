@@ -8,9 +8,9 @@ import { Promotion, FlashSale, Coupon, Banner, BANNER_SORT } from "@/models/mark
 import { SAMPLE_SLIDES } from "@/lib/hero";
 import { Product } from "@/models/catalog";
 import { User } from "@/models/user";
-import { requirePermission } from "@/lib/auth/guards";
-import { hasPermission } from "@/lib/permissions";
-import type { StaffSession } from "@/lib/auth/session";
+import { AuthError, requirePermission } from "@/lib/auth/guards";
+import { PROMOTION_KINDS, PROMOTION_MODULE, hasPermission, type Action, type ModuleKey } from "@/lib/permissions";
+import { getStaff, type StaffSession } from "@/lib/auth/session";
 import { runAction, formToObject, UserError, assertObjectId, type ActionResult } from "@/lib/action";
 import { promotionSchema, couponSchema, bannerSchema, optStr, reqStr } from "@/lib/validations";
 import { parseLocalDateTime, slugify } from "@/lib/format";
@@ -18,7 +18,19 @@ import { getSettings } from "@/services/settings";
 import { audit } from "@/lib/audit";
 import { notifyStaff } from "@/lib/notify";
 
-type Mod = "promotions" | "flash_sales";
+type Campaign = "promotions" | "flash_sales";
+
+/** Loads a campaign and checks `action` against its own feature (a promotion's kind decides which). */
+async function loadCampaign(type: Campaign, id: string, action: Action) {
+  assertObjectId(id);
+  if (!(await getStaff())) throw new AuthError("Your admin session has expired. Please log in again.", 401);
+  await connectDB();
+  const M = (type === "promotions" ? Promotion : FlashSale) as typeof Promotion;
+  const doc = await M.findById(id);
+  if (!doc) throw new UserError("Not found.");
+  const mod: ModuleKey = type === "promotions" ? PROMOTION_MODULE[doc.kind] : "flash_sales";
+  return { doc, mod, actor: await requirePermission(mod, action) };
+}
 
 /**
  * Decides the approval state when a campaign is saved.
@@ -27,7 +39,7 @@ type Mod = "promotions" | "flash_sales";
  *   and is NEVER public until a Super Admin / authorized approver approves it.
  * - If approval is not required, an Admin holding `publish` may publish directly.
  */
-async function resolveApproval(actor: StaffSession, module: Mod, intent: "draft" | "submit" | "publish") {
+async function resolveApproval(actor: StaffSession, module: ModuleKey, intent: "draft" | "submit" | "publish") {
   if (intent === "draft") return { approvalStatus: "draft" as const, isPublished: false };
   const settings = await getSettings();
   const requireApproval = settings.promotions?.requireApproval !== false;
@@ -57,15 +69,17 @@ export async function savePromotionAction(_: unknown, fd: FormData): Promise<Act
   return runAction(async () => {
     const raw = formToObject(fd);
     const id = typeof raw.id === "string" && raw.id ? assertObjectId(raw.id) : null;
-    const actor = await requirePermission("promotions", id ? "edit" : "create");
+    const mod = PROMOTION_MODULE[z.enum(PROMOTION_KINDS).parse(raw.kind)];
+    const actor = await requirePermission(mod, id ? "edit" : "create");
     const data = promotionSchema.parse(raw);
-    if (data.intent === "publish") await requirePermission("promotions", "publish");
-    if ((data.bannerImage || data.desktopBanner || data.mobileBanner) && !hasPermission(actor, "banners", "edit") && !actor.isSuperAdmin && !hasPermission(actor, "promotions", "manage_settings")) {
-      throw new UserError("You don't have permission to manage festival banners.");
-    }
+    if (data.intent === "publish") await requirePermission(mod, "publish");
+    // Changing the kind moves a campaign to another feature, so the one it is leaving must be editable too.
+    const before = id ? (await loadCampaign("promotions", id, "edit")).doc.toObject() : null;
+    // Pictures belong to the Banners permission. Without it, a campaign keeps the ones it has.
+    if (!hasPermission(actor, "banners", "edit")) Object.assign(data, { bannerImage: before?.bannerImage, desktopBanner: before?.desktopBanner, mobileBanner: before?.mobileBanner });
     await connectDB();
     const { startsAt, endsAt } = dates(data.startsAt, data.endsAt);
-    const approval = await resolveApproval(actor, "promotions", data.intent);
+    const approval = await resolveApproval(actor, mod, data.intent);
     const slug = await uniqueSlug(Promotion, data.slug || data.name, id);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { intent, ...rest } = data;
@@ -81,18 +95,16 @@ export async function savePromotionAction(_: unknown, fd: FormData): Promise<Act
       ...(approval.approvalStatus === "approved" ? { approvedBy: actor.id, approvedAt: new Date(), rejectionReason: null } : {}),
     };
     let recId = id;
-    if (id) {
-      const before = await Promotion.findById(id).lean();
-      if (!before) throw new UserError("Promotion not found.");
+    if (id && before) {
       await Promotion.updateOne({ _id: id }, doc);
-      await audit(actor, { action: "update", module: "promotions", recordId: id, summary: `${data.name} → ${approval.approvalStatus}`, before: { discountValue: before.discountValue, startsAt: before.startsAt, endsAt: before.endsAt, approvalStatus: before.approvalStatus }, after: { discountValue: data.discountValue, startsAt, endsAt, approvalStatus: approval.approvalStatus } });
+      await audit(actor, { action: "update", module: mod, recordId: id, summary: `${data.name} → ${approval.approvalStatus}`, before: { discountValue: before.discountValue, startsAt: before.startsAt, endsAt: before.endsAt, approvalStatus: before.approvalStatus }, after: { discountValue: data.discountValue, startsAt, endsAt, approvalStatus: approval.approvalStatus } });
     } else {
       const p = await Promotion.create({ ...doc, createdBy: actor.id });
       recId = String(p._id);
-      await audit(actor, { action: "create", module: "promotions", recordId: recId, summary: `${data.name} (${data.kind}) → ${approval.approvalStatus}` });
+      await audit(actor, { action: "create", module: mod, recordId: recId, summary: `${data.name} (${data.kind}) → ${approval.approvalStatus}` });
     }
     if (approval.approvalStatus === "pending") {
-      await notifyStaff("promotions", "promotion_approval", `Promotion awaiting approval: ${data.name}`, `Submitted by ${actor.name}`, `/promotions/${recId}`);
+      await notifyStaff(mod, "promotion_approval", `Promotion awaiting approval: ${data.name}`, `Submitted by ${actor.name}`, `/promotions/${recId}`);
     }
     revalidatePath("/", "layout");
     const msg = approval.approvalStatus === "pending" ? "Submitted for approval. It will go live only after approval." : approval.isPublished ? "Promotion published — it goes live on its start date." : "Saved as draft";
@@ -100,13 +112,8 @@ export async function savePromotionAction(_: unknown, fd: FormData): Promise<Act
   });
 }
 
-async function decide(module: Mod, id: string, decision: "approved" | "rejected", reason?: string): Promise<ActionResult> {
-  assertObjectId(id);
-  const actor = await requirePermission(module, decision === "approved" ? "approve" : "reject");
-  await connectDB();
-  const M = (module === "promotions" ? Promotion : FlashSale) as typeof Promotion;
-  const doc = await M.findById(id);
-  if (!doc) throw new UserError("Not found.");
+async function decide(type: Campaign, id: string, decision: "approved" | "rejected", reason?: string): Promise<ActionResult> {
+  const { doc, mod, actor } = await loadCampaign(type, id, decision === "approved" ? "approve" : "reject");
   if (!actor.isSuperAdmin && String(doc.createdBy) === actor.id) throw new UserError("You cannot approve or reject your own campaign.");
   if (doc.approvalStatus !== "pending" && !actor.isSuperAdmin) throw new UserError("Only pending campaigns can be reviewed.");
   const before = { approvalStatus: doc.approvalStatus, isPublished: doc.isPublished };
@@ -115,18 +122,18 @@ async function decide(module: Mod, id: string, decision: "approved" | "rejected"
     doc.approvedBy = new mongoose.Types.ObjectId(actor.id);
     doc.approvedAt = new Date();
     doc.rejectionReason = undefined;
-    doc.isPublished = actor.isSuperAdmin || hasPermission(actor, module, "publish");
+    doc.isPublished = actor.isSuperAdmin || hasPermission(actor, mod, "publish");
   } else {
     doc.isPublished = false;
     doc.rejectionReason = reason?.slice(0, 500) || "No reason given";
   }
   await doc.save();
-  await audit(actor, { action: decision === "approved" ? "approve" : "reject", module, recordId: id, summary: `${doc.name}${reason ? `: ${reason}` : ""}`, before, after: { approvalStatus: doc.approvalStatus, isPublished: doc.isPublished } });
+  await audit(actor, { action: decision === "approved" ? "approve" : "reject", module: mod, recordId: id, summary: `${doc.name}${reason ? `: ${reason}` : ""}`, before, after: { approvalStatus: doc.approvalStatus, isPublished: doc.isPublished } });
   if (doc.createdBy) {
     const creator = await User.findById(doc.createdBy).select("_id").lean();
     if (creator) {
       const { Notification } = await import("@/models/system");
-      await Notification.create({ audience: "staff", user: creator._id, type: "promotion_decision", title: `${doc.name} was ${decision}`, message: reason, link: `/${module === "promotions" ? "promotions" : "flash-sales"}/${id}` });
+      await Notification.create({ audience: "staff", user: creator._id, type: "promotion_decision", title: `${doc.name} was ${decision}`, message: reason, link: `/${type === "promotions" ? "promotions" : "flash-sales"}/${id}` });
     }
   }
   revalidatePath("/", "layout");
@@ -146,17 +153,12 @@ export async function rejectFlashSaleAction(id: string, reason?: string) {
   return runAction(() => decide("flash_sales", id, "rejected", reason));
 }
 
-async function setPublished(module: Mod, id: string, publish: boolean): Promise<ActionResult> {
-  assertObjectId(id);
-  const actor = await requirePermission(module, publish ? "publish" : "unpublish");
-  await connectDB();
-  const M = (module === "promotions" ? Promotion : FlashSale) as typeof Promotion;
-  const doc = await M.findById(id);
-  if (!doc) throw new UserError("Not found.");
+async function setPublished(type: Campaign, id: string, publish: boolean): Promise<ActionResult> {
+  const { doc, mod, actor } = await loadCampaign(type, id, publish ? "publish" : "unpublish");
   if (publish && doc.approvalStatus !== "approved") throw new UserError("Only approved campaigns can be published.");
   doc.isPublished = publish;
   await doc.save();
-  await audit(actor, { action: publish ? "publish" : "unpublish", module, recordId: id, summary: doc.name });
+  await audit(actor, { action: publish ? "publish" : "unpublish", module: mod, recordId: id, summary: doc.name });
   revalidatePath("/", "layout");
   return { ok: true, message: publish ? "Published" : "Unpublished" };
 }
@@ -169,11 +171,9 @@ export async function setFlashSalePublishedAction(id: string, publish: boolean) 
 
 export async function deletePromotionAction(id: string): Promise<ActionResult> {
   return runAction(async () => {
-    assertObjectId(id);
-    const actor = await requirePermission("promotions", "delete");
-    await connectDB();
-    const p = await Promotion.findByIdAndDelete(id).lean();
-    await audit(actor, { action: "delete", module: "promotions", recordId: id, summary: p?.name });
+    const { doc, mod, actor } = await loadCampaign("promotions", id, "delete");
+    await doc.deleteOne();
+    await audit(actor, { action: "delete", module: mod, recordId: id, summary: doc.name });
     revalidatePath("/", "layout");
     return { ok: true, message: "Promotion deleted", redirect: "../promotions" };
   });

@@ -1,79 +1,93 @@
-import Link from "next/link";
-import { Plus } from "lucide-react";
-import { dashPage } from "@/lib/portal";
-import { hasPermission } from "@/lib/permissions";
+import { superPage } from "@/lib/portal";
 import { connectDB } from "@/lib/db";
-import { User, Role } from "@/models/user";
-import { escapeRegex, formatDate } from "@/lib/format";
-import { PageHeader, DataTable, FilterBar, LinkButton, ListPagination, sp1, pageNum } from "@/components/dashboard/ui";
+import { getAdminPermissions } from "@/lib/auth/session";
+import { isProtectedDemoEmail } from "@/lib/demo";
+import { User, LoginEvent } from "@/models/user";
+import { AuditLog } from "@/models/system";
+import { formatDate } from "@/lib/format";
+import { PageHeader, Card, DataTable } from "@/components/dashboard/ui";
+import { AdminForm, PermissionsForm } from "@/components/dashboard/security-forms";
+import { ActionButton } from "@/components/shared/confirm-action";
 import { StatusBadge } from "@/components/shared/misc";
+import { setAdminStatusAction, deleteAdminAction } from "@/actions/admin/security";
 
-export const metadata = { title: "Admin Accounts" };
+export const metadata = { title: "Admin & Permissions" };
 
-export default async function AdminsPage({ params, searchParams }: PageProps<"/[portal]/admins">) {
-  const { base, staff } = await dashPage(params, "admins");
-  const sp = await searchParams;
-  const q = sp1(sp, "q");
-  const status = sp1(sp, "status");
-  const role = sp1(sp, "role");
-  const page = pageNum(sp);
+/** Super Admin only: the single Admin account and everything it is allowed to do. */
+export default async function AdminPage({ params }: PageProps<"/[portal]/admins">) {
+  await superPage(params);
   await connectDB();
-  const filter: Record<string, unknown> = { kind: { $in: ["admin", "super_admin"] } };
-  if (q) filter.$or = ["name", "email", "username", "phone"].map((f) => ({ [f]: new RegExp(escapeRegex(q), "i") }));
-  if (status) filter.status = status;
-  if (role && /^[a-f0-9]{24}$/.test(role)) filter.role = role;
-  const [rows, total, roles] = await Promise.all([
-    User.find(filter).sort({ kind: -1, createdAt: -1 }).skip((page - 1) * 20).limit(20).populate<{ role: { name: string } | null }>("role", "name").lean(),
-    User.countDocuments(filter),
-    Role.find().select("name").lean(),
+  const admin = await User.findOne({ kind: "admin" }).lean();
+  if (!admin) {
+    return (
+      <div className="max-w-4xl space-y-6">
+        <PageHeader title="Admin & Permissions" description="There is no Admin yet. Create the account, then choose what it can do." />
+        <Card title="Create the Admin account">
+          <AdminForm />
+        </Card>
+      </div>
+    );
+  }
+  const id = String(admin._id);
+  const [permissions, logins, activity] = await Promise.all([
+    getAdminPermissions(admin),
+    LoginEvent.find({ user: id }).sort({ createdAt: -1 }).limit(10).lean(),
+    AuditLog.find({ actor: id }).sort({ createdAt: -1 }).limit(10).lean(),
   ]);
+  const locked = isProtectedDemoEmail(admin.email);
   return (
-    <div>
+    <div className="max-w-4xl space-y-6">
       <PageHeader
-        title="Admin Accounts"
-        description="Create admins, assign roles and individual permissions, and control account status."
-        actions={hasPermission(staff, "admins", "create") && <LinkButton href={`${base}/admins/new`}><Plus className="size-4" /> Create admin</LinkButton>}
+        title="Admin & Permissions"
+        description={`${admin.name} (${admin.email}) · last signed in ${admin.lastLoginAt ? formatDate(admin.lastLoginAt, true) : "never"}`}
+        actions={<StatusBadge status={admin.status} />}
       />
-      <FilterBar
-        action={`${base}/admins`}
-        q={q}
-        placeholder="Search name, email, username…"
-        selects={[
-          { name: "status", label: "Status", value: status, options: ["active", "inactive", "suspended"].map((s) => ({ value: s, label: s })) },
-          { name: "role", label: "Role", value: role, options: roles.map((r) => ({ value: String(r._id), label: r.name })) },
-        ]}
-      />
-      <DataTable
-        rows={rows}
-        rowKey={(r) => String(r._id)}
-        columns={[
-          {
-            header: "Admin",
-            cell: (r) => (
-              <div className="flex items-center gap-3">
-                <span className="grid size-9 place-items-center overflow-hidden rounded-full bg-navy text-sm font-semibold text-white">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {r.avatar ? <img src={r.avatar} alt="" className="size-full object-cover" /> : r.name.charAt(0)}
-                </span>
-                <div>
-                  {r.kind === "super_admin" ? (
-                    <span className="font-medium text-navy">{r.name}</span>
-                  ) : (
-                    <Link href={`${base}/admins/${r._id}`} className="font-medium text-navy hover:text-brand">{r.name}</Link>
-                  )}
-                  <p className="text-xs text-muted-foreground">{r.email} · @{r.username}</p>
-                </div>
-              </div>
-            ),
-          },
-          { header: "Role", cell: (r) => (r.kind === "super_admin" ? <span className="font-semibold text-brand">Super Admin</span> : r.role?.name ?? <span className="text-muted-foreground">Custom</span>) },
-          { header: "Extra permissions", cell: (r) => (r.kind === "super_admin" ? "All" : r.permissions.length) },
-          { header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
-          { header: "Last login", cell: (r) => <span className="text-xs">{formatDate(r.lastLoginAt, true)}</span> },
-          { header: "Created", cell: (r) => <span className="text-xs">{formatDate(r.createdAt)}</span> },
-        ]}
-      />
-      <ListPagination page={page} total={total} perPage={20} base={`${base}/admins`} sp={sp} />
+      <Card title="What the Admin can do">
+        <p className="mb-4 text-sm text-muted-foreground">Switch an area on to let the Admin open it, then tick what else they may do there. Anything switched off is hidden and blocked.</p>
+        <PermissionsForm key={id} adminId={id} initial={[...permissions]} />
+      </Card>
+      <Card title="Admin account">
+        <AdminForm key={id} initial={{ id, name: admin.name, email: admin.email, phone: admin.phone ?? "", username: admin.username ?? "", avatar: admin.avatar ?? "" }} />
+        <div className="mt-6 flex flex-wrap items-center gap-3 border-t pt-4">
+          {locked ? (
+            <p className="text-sm text-muted-foreground">This is the demo admin, so its email, password and status are locked while demo mode is on.</p>
+          ) : (
+            <>
+              {admin.status === "active" ? (
+                <ActionButton action={setAdminStatusAction.bind(null, id, "suspended")} confirm="Block this Admin?" description="They are signed out immediately and cannot sign in until you unblock them." confirmLabel="Block">Block sign-in</ActionButton>
+              ) : (
+                <ActionButton action={setAdminStatusAction.bind(null, id, "active")}>Unblock sign-in</ActionButton>
+              )}
+              <ActionButton action={deleteAdminAction.bind(null, id)} confirm={`Delete ${admin.name}?`} description="This permanently removes the account. The activity history is kept." destructive variant="destructive" confirmLabel="Delete">
+                Delete admin
+              </ActionButton>
+            </>
+          )}
+        </div>
+      </Card>
+      <Card title="Recent sign-ins">
+        <DataTable
+          rows={logins}
+          rowKey={(r) => String(r._id)}
+          columns={[
+            { header: "When", cell: (r) => <span className="text-xs">{formatDate(r.createdAt, true)}</span> },
+            { header: "Event", cell: (r) => (r.event === "failed" ? "Failed attempt" : r.event === "logout" ? "Signed out" : "Signed in") },
+            { header: "IP address", cell: (r) => <span className="text-xs">{r.ip}</span> },
+          ]}
+          empty="No sign-ins yet."
+        />
+      </Card>
+      <Card title="Recent activity">
+        <DataTable
+          rows={activity}
+          rowKey={(r) => String(r._id)}
+          columns={[
+            { header: "When", cell: (r) => <span className="text-xs">{formatDate(r.createdAt, true)}</span> },
+            { header: "What happened", cell: (r) => r.summary || `${r.action} · ${r.module}` },
+          ]}
+          empty="No activity yet."
+        />
+      </Card>
     </div>
   );
 }

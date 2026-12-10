@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Create account", robots: { index: fa
 
 export default async function RegisterPage({ searchParams }: PageProps<"/register">) {
   const { next } = await searchParams;
-  if (await getCustomer()) redirect(customerDestination(next));
+  if (await getCustomer()) redirect(customerDestination(next, "/account"));
   return (
     <>
       <h1 className="text-3xl font-bold tracking-tight text-navy">Create your account</h1>

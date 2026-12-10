@@ -10,7 +10,8 @@ test.describe("demo website logins", () => {
     await expect(page.getByText(process.env.DEMO_CUSTOMER_EMAIL!)).toBeVisible();
     await page.locator("li", { hasText: "Demo customer" }).getByRole("button", { name: "Use this login" }).click();
     await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL("**/account");
+    await page.waitForURL(/localhost:\d+\/$/);
+    await page.goto("/account");
     await expect(page.getByText(process.env.DEMO_CUSTOMER_EMAIL!)).toBeVisible();
   });
 
@@ -21,9 +22,9 @@ test.describe("demo website logins", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test("staff demo login: Admin (Order Manager)", async ({ page }) => {
+  test("staff demo login: Demo admin", async ({ page }) => {
     await page.goto("/login");
-    await page.locator("li", { hasText: "Admin (Order Manager)" }).getByRole("button", { name: "Use this login" }).click();
+    await page.locator("li", { hasText: "Demo admin" }).getByRole("button", { name: "Use this login" }).click();
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/admin$/);
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();

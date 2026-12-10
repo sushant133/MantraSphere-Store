@@ -23,7 +23,7 @@ export function demoCustomerLogins(): DemoLogin[] {
 /** Shown on the public login page, so the Super Admin is deliberately not listed. */
 export function demoStaffLogins(): DemoLogin[] {
   if (!DEMO_MODE) return [];
-  return [pair("Admin (Order Manager)", "DEMO_ADMIN_EMAIL", "DEMO_ADMIN_PASSWORD")].filter(Boolean) as DemoLogin[];
+  return [pair("Demo admin", "DEMO_ADMIN_EMAIL", "DEMO_ADMIN_PASSWORD")].filter(Boolean) as DemoLogin[];
 }
 
 /** True for the shared demo accounts and the Super Admin, whose passwords cannot be changed from the demo website. */

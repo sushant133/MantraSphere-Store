@@ -30,7 +30,7 @@ export default async function AuditLogsPage({ params, searchParams }: PageProps<
         action={`${base}/audit-logs`}
         q={q}
         placeholder="Search user, action, summary or record ID…"
-        selects={[{ name: "module", label: "Module", value: mod, options: [{ value: "auth", label: "Auth" }, ...MODULES.map((m) => ({ value: m.key, label: m.label }))] }]}
+        selects={[{ name: "module", label: "Module", value: mod, options: [{ value: "auth", label: "Auth" }, { value: "admins", label: "Admin & Permissions" }, ...MODULES.map((m) => ({ value: m.key, label: m.label })), { value: "promotions", label: "Promotions (older entries)" }] }]}
       />
       <DataTable
         rows={rows}

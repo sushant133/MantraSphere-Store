@@ -118,18 +118,14 @@ export const getStaff = cache(async (): Promise<StaffSession | null> => {
   return toStaffSession(user);
 });
 
-/** Resolves a staff user's role and effective permissions. The caller has already checked kind and status. */
+export async function getAdminPermissions(admin: Pick<UserDoc, "role" | "permissions">): Promise<Set<string>> {
+  const role = admin.role ? await Role.findById(admin.role).lean() : null;
+  return effectivePermissions(role?.permissions, admin.permissions);
+}
+
+/** Builds the session of a staff user, including what they may do. The caller has already checked kind and status. */
 export async function toStaffSession(user: UserDoc): Promise<StaffSession> {
   const isSuperAdmin = user.kind === "super_admin";
-  let roleName = isSuperAdmin ? "Super Admin" : "Admin";
-  let rolePerms: string[] = [];
-  if (!isSuperAdmin && user.role) {
-    const role = await Role.findById(user.role).lean();
-    if (role) {
-      roleName = role.name;
-      rolePerms = role.permissions ?? [];
-    }
-  }
   return {
     id: String(user._id),
     name: user.name,
@@ -138,8 +134,8 @@ export async function toStaffSession(user: UserDoc): Promise<StaffSession> {
     avatar: user.avatar ?? undefined,
     kind: isSuperAdmin ? "super_admin" : "admin",
     isSuperAdmin,
-    roleName,
-    permissions: isSuperAdmin ? new Set() : effectivePermissions(rolePerms, user.permissions ?? []),
+    roleName: isSuperAdmin ? "Super Admin" : "Admin",
+    permissions: isSuperAdmin ? new Set() : await getAdminPermissions(user),
   };
 }
 

@@ -238,13 +238,5 @@ export const adminSchema = z.object({
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, "3–30 lowercase letters, numbers, . _ -"),
   password: z.preprocess((v) => (v === "" ? undefined : v), password.optional()),
   avatar: optStr(500),
-  role: z.preprocess((v) => (v === "" ? undefined : v), objectId.optional()),
-  permissions: strList,
-  status: z.enum(["active", "inactive", "suspended"]),
 });
 
-export const roleSchema = z.object({
-  name: reqStr("Role name", 60),
-  description: optStr(300),
-  permissions: strList,
-});

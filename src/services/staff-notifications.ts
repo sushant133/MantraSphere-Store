@@ -10,7 +10,7 @@ export function staffNotificationFilter(staff: StaffSession) {
   const modules = MODULE_KEYS.filter((m) => hasPermission(staff, m, "view"));
   return {
     audience: "staff" as const,
-    $or: [{ user: new mongoose.Types.ObjectId(staff.id) }, { user: null, module: { $in: modules } }],
+    $or: [{ user: new mongoose.Types.ObjectId(staff.id) }, staff.isSuperAdmin ? { user: null } : { user: null, module: { $in: modules } }],
   };
 }
 

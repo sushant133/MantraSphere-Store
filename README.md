@@ -9,11 +9,11 @@ E-commerce platform for Nepal: customer storefront, Admin dashboard (`/admin`) a
 ```bash
 npm install
 cp .env.example .env.local        # fill in MONGODB_URI, APP_URL, AUTH_SECRET, CRON_SECRET, SEED_SUPER_ADMIN_*
-npm run seed -- --samples         # roles, settings, categories, Nepal locations, CMS pages, Super Admin (+ sample products)
+npm run seed -- --samples         # settings, categories, Nepal locations, CMS pages, Super Admin (+ sample products)
 npm run dev                       # http://localhost:3000
 ```
 
-Sign in as Super Admin at `/login` with the seed credentials, then **change the password** (Admin accounts → reset is for admins; use "Forgot password" for the Super Admin) and fill in **Settings → Company & tax** (PAN required to issue invoices).
+Sign in as Super Admin at `/login` with the seed credentials, then **change the password** (use "Forgot password") and fill in **Settings → Company & tax** (PAN required to issue invoices).
 
 | Command | Purpose |
 |---|---|
@@ -67,11 +67,12 @@ tests/                Vitest unit tests
 - Categories and products without an uploaded image show a bundled free photo for their category (`public/stock`, `src/lib/stock-images.ts`); product pages label it as illustrative. Uploading an image replaces it. Sources and licences: `PHOTO-CREDITS.md`.
 
 ### Security model
-- One sign-in page (`/login`) for customers, admins and the Super Admin, by email or username. The account type decides the session and destination (`src/lib/auth/redirects.ts`): customers go to the page they came from or `/account`; staff go to the dashboard page they asked for, or the first module they can view. Old `/admin/login` and `/super-admin/login` links redirect there. All account types share the same error message and limit (5 failed attempts per account per 15 minutes).
+- One sign-in page (`/login`) for customers, admins and the Super Admin, by email or username. The account type decides the session and destination (`src/lib/auth/redirects.ts`): customers go to the page that asked them to sign in, or the homepage; staff go to the dashboard page they asked for, or the first module they can view. Old `/admin/login` and `/super-admin/login` links redirect there. All account types share the same error message and limit (5 failed attempts per account per 15 minutes).
 - Separate HTTP-only, `SameSite=Lax`, `Secure` (prod) session cookies for customers (`ms_session`, 30 days) and staff (`ms_staff`, 12 h). Sessions are stored hashed in MongoDB (revocable; revoked on password change, deactivation, suspension).
 - `src/proxy.ts` only redirects anonymous users; **real checks happen on the server** in every dashboard page (`dashPage()`), server action and route handler (`requirePermission(module, action)`).
-- RBAC: permissions are `module:action` strings (25 modules × view/create/edit/delete/approve/reject/publish/unpublish/export/import/manage_settings). Effective = role ∪ individual grants. Super Admin bypasses checks.
-- Privilege escalation guards: admins cannot edit themselves, their own role, create Super Admins, or grant permissions they don't hold. Only the Super Admin can change the promotion approval policy.
+- Accounts: exactly one Super Admin (full access) and one Admin. A unique database index (`one_admin_one_super_admin`) refuses a second of either.
+- Permissions are `module:action` strings (`src/lib/permissions.ts`), switched on and off by the Super Admin under **Admin & Permissions**. Each marketing feature (festival offers, special sales, discount campaigns, flash sales, coupons, banners, analytics) has its own permissions; a promotion's `kind` decides which apply (`PROMOTION_MODULE`). Changes apply on the Admin's next request. Super Admin bypasses checks.
+- The Admin account and its permissions can only be changed by the Super Admin (`requireSuperAdmin`); they cannot be granted. Only the Super Admin can change the promotion approval policy.
 - bcrypt (cost 12) passwords; Mongo-backed rate limiting on login, registration, reset, checkout, coupons, uploads; no account enumeration on reset.
 - Zod validation on all input; uploads validated by magic bytes and size; CMS content rendered as text (no HTML injection); spreadsheet formula-injection neutralised on export; same-origin checks on mutating route handlers (server actions have built-in origin checks).
 - Audit log (append-only at the model layer) records logins/logouts, product/order/promotion/permission/settings/customer changes with before/after values and IP.

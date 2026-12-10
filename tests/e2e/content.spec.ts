@@ -1,10 +1,11 @@
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { setUpAdmin } from "./admin-account";
 
 // Writes banners, settings and inquiries, and expects no live offers: needs a freshly seeded, disposable database.
 // Named to run before flows.spec.ts, which publishes a festival offer.
 const run = Date.now().toString(36);
 const BASE = "/super-admin";
-const admin = { email: `content-${run}@example.test`, username: `content${run}`, password: `Content-${run}-pw1` };
+const admin = { name: "Content Admin", email: `content-${run}@example.test`, username: `content${run}`, password: `Content-${run}-pw1` };
 
 async function login(page: Page, portal: string, id: string, pw: string) {
   await page.goto(`${portal}/login`);
@@ -215,14 +216,7 @@ test.describe.serial("hero, navigation, footer and contact", () => {
 
   test("admins only manage what they were granted", async ({ page, browser }) => {
     await superLogin(page);
-    await page.goto(`${BASE}/admins/new`);
-    await page.locator('[name="name"]').fill("Content Admin");
-    await page.locator('[name="email"]').fill(admin.email);
-    await page.locator('[name="username"]').fill(admin.username);
-    await page.locator('[name="password"]').fill(admin.password);
-    for (const p of ["View Dashboard", "View Banners", "View Customer Support & Contact Info", "Manage Settings Customer Support & Contact Info"]) await page.getByRole("button", { name: p, exact: true }).click();
-    await page.getByRole("button", { name: "Create admin", exact: true }).click();
-    await page.waitForURL(/\/admins\/[a-f0-9]{24}$/);
+    await setUpAdmin(page, admin, { Dashboard: [], Banners: [], "Customer Support & Contact Info": ["Change settings"] });
 
     const ctx = await browser.newContext();
     const a = await ctx.newPage();

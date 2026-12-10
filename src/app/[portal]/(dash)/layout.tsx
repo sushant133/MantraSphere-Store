@@ -4,7 +4,7 @@ import { Bell, LogOut, ExternalLink } from "lucide-react";
 import { asPortal } from "@/lib/portal";
 import { requireStaffPage } from "@/lib/auth/guards";
 import { hasPermission } from "@/lib/permissions";
-import { DASHBOARD_NAV } from "@/lib/nav";
+import { DASHBOARD_NAV, canOpen } from "@/lib/nav";
 import { DashboardSidebar, MobileSidebar } from "@/components/dashboard/sidebar";
 import { staffLogoutAction } from "@/actions/auth";
 import { unreadStaffCount } from "@/services/staff-notifications";
@@ -16,7 +16,7 @@ export default async function DashLayout({ children, params }: LayoutProps<"/[po
   // Sidebar shows only modules the user can view. (Pages and actions re-check on the server.)
   const groups = DASHBOARD_NAV.map((g) => ({
     title: g.title,
-    items: g.items.filter((i) => hasPermission(staff, i.module, "view")).map(({ href, label, icon }) => ({ href, label, icon })),
+    items: g.items.filter((i) => canOpen(staff, i)).map(({ href, label, icon }) => ({ href, label, icon })),
   })).filter((g) => g.items.length);
   const unread = await unreadStaffCount(staff);
   const portalLabel = staff.isSuperAdmin ? "Super Admin" : staff.roleName;

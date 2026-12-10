@@ -8,13 +8,16 @@ import { ActionForm, SubmitButton, TextField, TextAreaField, SelectField, Checkb
 import { ImageField } from "@/components/shared/image-upload";
 import { MultiSelect } from "@/components/shared/multi-select";
 import { Button } from "@/components/ui/button";
+import type { PromotionKind } from "@/lib/permissions";
 import { savePromotionAction, saveFlashSaleAction, saveCouponAction, saveBannerAction } from "@/actions/admin/marketing";
+
+const KIND_OPTIONS: Record<PromotionKind, string> = { festival: "Festival offer", special: "Special sale", discount_campaign: "Discount campaign" };
 
 type Opt = { value: string; label: string };
 
 export type PromotionInit = {
   id?: string;
-  kind?: string;
+  kind?: PromotionKind;
   name?: string;
   slug?: string;
   festivalName?: string;
@@ -49,7 +52,9 @@ export function PromotionForm({
   products,
   categories,
   brands,
-  canPublish,
+  kinds,
+  publishable,
+  canEditBanners,
   approvalRequired,
   isSuper,
 }: {
@@ -57,13 +62,16 @@ export function PromotionForm({
   products: Opt[];
   categories: Opt[];
   brands: Opt[];
-  canPublish: boolean;
+  /** Campaign types this person may save, and those they may publish. */
+  kinds: PromotionKind[];
+  publishable: PromotionKind[];
+  canEditBanners: boolean;
   approvalRequired: boolean;
   isSuper: boolean;
 }) {
   const [type, setType] = useState(initial?.discountType ?? "percentage");
   const [scope, setScope] = useState(initial?.scope ?? "all");
-  const [kind, setKind] = useState(initial?.kind ?? "festival");
+  const [kind, setKind] = useState<PromotionKind>(initial?.kind ?? kinds[0]);
   const needsValue = !["bogo", "free_delivery"].includes(type);
   const hasValueType = ["cart", "bundle"].includes(type);
   return (
@@ -73,10 +81,8 @@ export function PromotionForm({
         <section className="grid gap-4 rounded-xl border bg-white p-5 md:grid-cols-2">
           <h2 className="font-semibold text-navy md:col-span-2">Campaign</h2>
           <Field label="Campaign type" name="kind" required>
-            <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className={inputCls}>
-              <option value="festival">Festival offer</option>
-              <option value="special">Special sale</option>
-              <option value="discount_campaign">Discount campaign</option>
+            <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as PromotionKind)} className={inputCls}>
+              {kinds.map((k) => <option key={k} value={k}>{KIND_OPTIONS[k]}</option>)}
             </select>
           </Field>
           {kind === "festival" ? (
@@ -144,9 +150,15 @@ export function PromotionForm({
 
         <section className="grid gap-4 rounded-xl border bg-white p-5 md:grid-cols-3">
           <h2 className="font-semibold text-navy md:col-span-3">Banners</h2>
-          <ImageField name="bannerImage" label="Card banner" defaultValue={initial?.bannerImage} folder="promotions" />
-          <ImageField name="desktopBanner" label="Desktop banner (1600×500)" defaultValue={initial?.desktopBanner} folder="promotions" />
-          <ImageField name="mobileBanner" label="Mobile banner (800×800)" defaultValue={initial?.mobileBanner} folder="promotions" />
+          {canEditBanners ? (
+            <>
+              <ImageField name="bannerImage" label="Card banner" defaultValue={initial?.bannerImage} folder="promotions" />
+              <ImageField name="desktopBanner" label="Desktop banner (1600×500)" defaultValue={initial?.desktopBanner} folder="promotions" />
+              <ImageField name="mobileBanner" label="Mobile banner (800×800)" defaultValue={initial?.mobileBanner} folder="promotions" />
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground md:col-span-3">Changing pictures needs the Banners edit permission. Ask the Super Admin to add them or switch it on.</p>
+          )}
         </section>
       </div>
 
@@ -163,7 +175,7 @@ export function PromotionForm({
           <h2 className="font-semibold text-navy">Save</h2>
           {approvalRequired && !isSuper && <p className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">Approval is required: submitted campaigns stay hidden until the Super Admin approves them.</p>}
           <SubmitButton name="intent" value="draft" variant="outline" className="w-full">Save draft</SubmitButton>
-          {isSuper || (!approvalRequired && canPublish) ? (
+          {isSuper || (!approvalRequired && publishable.includes(kind)) ? (
             <SubmitButton name="intent" value="publish" className="w-full bg-brand text-white hover:bg-brand-600">{isSuper ? "Approve & publish" : "Publish"}</SubmitButton>
           ) : (
             <SubmitButton name="intent" value="submit" className="w-full bg-navy">Submit for approval</SubmitButton>

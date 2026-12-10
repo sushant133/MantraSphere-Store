@@ -5,6 +5,7 @@ import { Promotion, FlashSale } from "@/models/marketing";
 import { StockAlert, Product } from "@/models/catalog";
 import { Cart } from "@/models/customer";
 import { User } from "@/models/user";
+import { PROMOTION_MODULE, type PromotionKind } from "@/lib/permissions";
 import { notifyStaff } from "@/lib/notify";
 import { sendEmail, appUrl } from "@/lib/email";
 
@@ -28,16 +29,17 @@ export async function GET(req: NextRequest) {
   // Campaign start / expiry notifications.
   for (const Model of [Promotion, FlashSale] as const) {
     const label = Model === Promotion ? "Promotion" : "Flash sale";
-    const mod = Model === Promotion ? "promotions" : "flash_sales";
+    const moduleOf = (p: { kind: PromotionKind }) => (Model === Promotion ? PROMOTION_MODULE[p.kind] : "flash_sales");
+    const path = Model === Promotion ? "promotions" : "flash-sales";
     const started = await (Model as typeof Promotion).find({ approvalStatus: "approved", isPublished: true, startsAt: { $lte: now }, endsAt: { $gt: now }, startNotifiedAt: null }).limit(50);
     for (const p of started) {
-      await notifyStaff(mod, "campaign_started", `${label} is now live: ${p.name}`, undefined, `/${mod === "promotions" ? "promotions" : "flash-sales"}/${p._id}`);
+      await notifyStaff(moduleOf(p), "campaign_started", `${label} is now live: ${p.name}`, undefined, `/${path}/${p._id}`);
       await (Model as typeof Promotion).updateOne({ _id: p._id }, { startNotifiedAt: now });
       summary.started++;
     }
     const ended = await (Model as typeof Promotion).find({ approvalStatus: "approved", endsAt: { $lte: now }, endNotifiedAt: null }).limit(50);
     for (const p of ended) {
-      await notifyStaff(mod, "campaign_expired", `${label} expired: ${p.name}`, undefined, `/${mod === "promotions" ? "promotions" : "flash-sales"}/${p._id}`);
+      await notifyStaff(moduleOf(p), "campaign_expired", `${label} expired: ${p.name}`, undefined, `/${path}/${p._id}`);
       await (Model as typeof Promotion).updateOne({ _id: p._id }, { endNotifiedAt: now });
       summary.ended++;
     }

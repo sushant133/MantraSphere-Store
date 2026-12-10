@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import mongoose from "mongoose";
 import { dashPage } from "@/lib/portal";
-import { hasPermission } from "@/lib/permissions";
+import { PROMOTION_MODULE, PROMOTION_MODULES, hasPermission, promotionKinds } from "@/lib/permissions";
 import { connectDB } from "@/lib/db";
 import { Promotion } from "@/models/marketing";
 import { Order } from "@/models/order";
@@ -20,12 +20,14 @@ import { SALE_STATUSES } from "@/services/analytics";
 export const metadata = { title: "Campaign" };
 
 export default async function PromotionDetailPage({ params }: PageProps<"/[portal]/promotions/[id]">) {
-  const { base, staff } = await dashPage(params, "promotions");
+  const { base, staff } = await dashPage(params, PROMOTION_MODULES);
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) notFound();
   await connectDB();
   const p = await Promotion.findById(id).populate<{ createdBy: { _id: unknown; name: string } | null }>("createdBy", "name").populate<{ approvedBy: { name: string } | null }>("approvedBy", "name").lean();
   if (!p) notFound();
+  const mod = PROMOTION_MODULE[p.kind];
+  await dashPage(params, mod);
   const oid = new mongoose.Types.ObjectId(id);
   const [products, categories, brands, settings, perf] = await Promise.all([
     productOptions(),
@@ -50,7 +52,7 @@ export default async function PromotionDetailPage({ params }: PageProps<"/[porta
     ]),
   ]);
   const st = campaignState(p);
-  const canEdit = hasPermission(staff, "promotions", "edit");
+  const canEdit = hasPermission(staff, mod, "edit");
   const own = p.createdBy && String(p.createdBy._id) === staff.id;
   const canDecide = p.approvalStatus === "pending" && (staff.isSuperAdmin || !own);
   const m = perf[0] ?? { orders: 0, revenue: 0, units: 0, discount: 0 };
@@ -64,11 +66,11 @@ export default async function PromotionDetailPage({ params }: PageProps<"/[porta
         actions={
           <>
             <StatusBadge status={st} />
-            {canDecide && hasPermission(staff, "promotions", "approve") && <ActionButton action={approvePromotionAction.bind(null, id)}>Approve</ActionButton>}
-            {canDecide && hasPermission(staff, "promotions", "reject") && <ActionButton action={rejectPromotionAction.bind(null, id)} confirm="Reject this campaign?" withReason destructive confirmLabel="Reject">Reject</ActionButton>}
-            {p.approvalStatus === "approved" && !p.isPublished && hasPermission(staff, "promotions", "publish") && <ActionButton action={setPromotionPublishedAction.bind(null, id, true)}>Publish</ActionButton>}
-            {p.approvalStatus === "approved" && p.isPublished && hasPermission(staff, "promotions", "unpublish") && <ActionButton action={setPromotionPublishedAction.bind(null, id, false)} confirm="Unpublish? It will disappear from the store immediately.">Unpublish</ActionButton>}
-            {hasPermission(staff, "promotions", "delete") && <ActionButton action={deletePromotionAction.bind(null, id)} confirm="Delete this campaign?" destructive variant="destructive" confirmLabel="Delete">Delete</ActionButton>}
+            {canDecide && hasPermission(staff, mod, "approve") && <ActionButton action={approvePromotionAction.bind(null, id)}>Approve</ActionButton>}
+            {canDecide && hasPermission(staff, mod, "reject") && <ActionButton action={rejectPromotionAction.bind(null, id)} confirm="Reject this campaign?" withReason destructive confirmLabel="Reject">Reject</ActionButton>}
+            {p.approvalStatus === "approved" && !p.isPublished && hasPermission(staff, mod, "publish") && <ActionButton action={setPromotionPublishedAction.bind(null, id, true)}>Publish</ActionButton>}
+            {p.approvalStatus === "approved" && p.isPublished && hasPermission(staff, mod, "unpublish") && <ActionButton action={setPromotionPublishedAction.bind(null, id, false)} confirm="Unpublish? It will disappear from the store immediately.">Unpublish</ActionButton>}
+            {hasPermission(staff, mod, "delete") && <ActionButton action={deletePromotionAction.bind(null, id)} confirm="Delete this campaign?" destructive variant="destructive" confirmLabel="Delete">Delete</ActionButton>}
           </>
         }
       />
@@ -113,7 +115,9 @@ export default async function PromotionDetailPage({ params }: PageProps<"/[porta
           products={products.map(({ value, label }) => ({ value, label }))}
           categories={categories}
           brands={brands}
-          canPublish={hasPermission(staff, "promotions", "publish")}
+          kinds={promotionKinds(staff, "edit")}
+          publishable={promotionKinds(staff, "publish")}
+          canEditBanners={hasPermission(staff, "banners", "edit")}
           approvalRequired={settings.promotions?.requireApproval !== false}
           isSuper={staff.isSuperAdmin}
         />

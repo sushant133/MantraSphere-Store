@@ -12,9 +12,9 @@ export function asPortal(p: string): Portal {
 
 /**
  * Standard entry for every dashboard page: validates the portal segment and
- * enforces the module permission on the server before any data is read.
+ * enforces the module permission (any one of them, if several) on the server before any data is read.
  */
-export async function dashPage(params: Promise<{ portal: string }>, module: ModuleKey, action: Action = "view") {
+export async function dashPage(params: Promise<{ portal: string }>, module: ModuleKey | readonly ModuleKey[], action: Action = "view") {
   const portal = asPortal((await params).portal);
   const staff = await requirePermissionPage(portal, module, action);
   return { portal, base: `/${portal}`, staff };

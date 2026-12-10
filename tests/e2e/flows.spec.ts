@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { setUpAdmin } from "./admin-account";
 
 const SA_EMAIL = process.env.SEED_SUPER_ADMIN_EMAIL!;
 const SA_PASSWORD = process.env.SEED_SUPER_ADMIN_PASSWORD!;
@@ -64,17 +65,7 @@ test.describe.serial("MantraSphere end-to-end", () => {
     await staffLogin(page, "super-admin", SA_EMAIL, SA_PASSWORD);
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
-    await page.goto("/super-admin/admins/new");
-    await page.locator('[name="name"]').fill(admin.name);
-    await page.locator('[name="email"]').fill(admin.email);
-    await page.locator('[name="username"]').fill(admin.username);
-    await page.locator('[name="password"]').fill(admin.password);
-    for (const p of ["View Orders", "Edit Orders", "View Promotions & Festival Offers", "Create Promotions & Festival Offers"]) {
-      await page.getByRole("button", { name: p, exact: true }).click();
-    }
-    await page.getByRole("button", { name: "Create admin", exact: true }).click();
-    await expect(page.getByText("Admin created")).toBeVisible();
-    await page.waitForURL(/\/super-admin\/admins\/[a-f0-9]{24}$/);
+    await setUpAdmin(page, admin, { Orders: ["Edit"], "Festival Offers": ["Add new"] });
   });
 
   test("restricted admin only sees and reaches permitted modules", async ({ page, request }) => {
@@ -85,7 +76,7 @@ test.describe.serial("MantraSphere end-to-end", () => {
     await expect(nav.getByRole("link", { name: "Admin Accounts" })).toHaveCount(0);
 
     // Direct URL access to unauthorized modules is blocked server-side.
-    for (const path of ["/admin/products", "/admin/admins", "/admin/settings", "/admin/roles/new"]) {
+    for (const path of ["/admin/products", "/admin/admins", "/admin/settings", "/admin/audit-logs"]) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/admin\/forbidden$/);
     }

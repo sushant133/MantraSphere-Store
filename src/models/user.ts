@@ -46,6 +46,8 @@ const userSchema = new Schema(
   },
   { timestamps: true },
 );
+// The store has exactly one Super Admin and one Admin. The database refuses a second of either.
+userSchema.index({ kind: -1 }, { name: "one_admin_one_super_admin", unique: true, partialFilterExpression: { kind: { $in: ["admin", "super_admin"] } } });
 userSchema.index({ name: "text", email: "text", phone: "text" });
 export type UserDoc = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId };
 export const User = defineModel("User", userSchema);

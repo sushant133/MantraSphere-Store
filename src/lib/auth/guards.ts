@@ -29,9 +29,9 @@ export async function requireStaffPage(portal: "admin" | "super-admin"): Promise
 }
 
 /** Use at the top of every dashboard page. Renders the 403 page when denied. */
-export async function requirePermissionPage(portal: string, module: ModuleKey, action: Action = "view"): Promise<StaffSession> {
+export async function requirePermissionPage(portal: string, module: ModuleKey | readonly ModuleKey[], action: Action = "view"): Promise<StaffSession> {
   const s = await requireStaffPage(portal === "super-admin" ? "super-admin" : "admin");
-  if (!hasPermission(s, module, action)) redirect(`/${portal}/forbidden`);
+  if (![module].flat().some((m) => hasPermission(s, m, action))) redirect(`/${portal}/forbidden`);
   return s;
 }
 
@@ -53,7 +53,7 @@ export async function requirePermission(module: ModuleKey, action: Action): Prom
   const s = await getStaff();
   if (!s) throw new AuthError("Your admin session has expired. Please log in again.", 401);
   if (!hasPermission(s, module, action)) {
-    throw new AuthError(`You do not have permission to ${action.replace("_", " ")} ${module.replace("_", " ")}.`);
+    throw new AuthError(`You do not have permission to ${action.replace("_", " ")} ${module.replaceAll("_", " ")}.`);
   }
   return s;
 }

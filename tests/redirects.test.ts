@@ -8,12 +8,13 @@ describe("sign-in destinations", () => {
   it("returns customers to the store page they came from", () => {
     expect(customerDestination("/products/tv#reviews")).toBe("/products/tv#reviews");
     expect(customerDestination("/checkout?x=1")).toBe("/checkout?x=1");
-    expect(customerDestination()).toBe("/account");
+    expect(customerDestination()).toBe("/");
+    expect(customerDestination("", "/account")).toBe("/account");
   });
 
   it("never leaves the site, enters a dashboard or loops for customers", () => {
     for (const next of ["//evil.test", "/\\evil.test", "/\t/evil.test", "/.//evil.test", "https://evil.test", "javascript:alert(1)", "/admin", "/admin/orders", "/x/../admin", "/super-admin?x", "/login?next=/cart", ["/cart"], null])
-      expect(customerDestination(next), String(next)).toBe("/account");
+      expect(customerDestination(next), String(next)).toBe("/");
     expect(customerDestination("/administer")).toBe("/administer");
   });
 

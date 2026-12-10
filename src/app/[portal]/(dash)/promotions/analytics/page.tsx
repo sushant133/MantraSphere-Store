@@ -13,7 +13,7 @@ import { DollarSign, Percent, Ticket, Target } from "lucide-react";
 export const metadata = { title: "Promotion Analytics" };
 
 export default async function PromotionAnalyticsPage({ params, searchParams }: PageProps<"/[portal]/promotions/analytics">) {
-  const { base, staff } = await dashPage(params, "promotions");
+  const { base, staff } = await dashPage(params, "promotion_analytics");
   const sp = await searchParams;
   const range = resolveRange(sp1(sp, "range"), sp1(sp, "from"), sp1(sp, "to"));
   await connectDB();

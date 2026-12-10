@@ -1,7 +1,7 @@
 /**
  * Seed script — idempotent (safe to run multiple times).
  *
- *   npm run seed                 # roles, settings, categories, locations, CMS pages, Super Admin
+ *   npm run seed                 # settings, categories, locations, CMS pages, Super Admin
  *   npm run seed -- --samples    # also sample brands/products/coupon so the storefront has content
  *
  * The Super Admin is created from SEED_SUPER_ADMIN_* environment variables.
@@ -13,7 +13,7 @@ config();
 
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
-import { User, Role } from "../src/models/user";
+import { User } from "../src/models/user";
 import { Category, Brand, Product, InventoryMovement } from "../src/models/catalog";
 import { Setting, CmsPage, Location, ShippingZone, ShippingProvider } from "../src/models/system";
 import { Coupon } from "../src/models/marketing";
@@ -33,43 +33,8 @@ function perms(spec: Record<string, Action[] | "all">): string[] {
   return out.filter((p) => ALL_PERMISSIONS.includes(p as never));
 }
 
-const ROLES: { name: string; description: string; permissions: string[] }[] = [
-  {
-    name: "Product Manager",
-    description: "Manages catalog: products, categories, brands and pricing.",
-    permissions: perms({ dashboard: ["view"], products: ["view", "create", "edit", "publish", "unpublish", "export", "import"], categories: "all", brands: "all", inventory: ["view"], reviews: ["view", "approve", "reject"] }),
-  },
-  {
-    name: "Order Manager",
-    description: "Processes orders, shipping, returns and invoices.",
-    permissions: perms({ dashboard: ["view"], orders: ["view", "edit", "approve", "reject", "export"], returns: "all", invoices: "all", payments: ["view", "approve"], customers: ["view"], shipping: ["view"] }),
-  },
-  {
-    name: "Inventory Manager",
-    description: "Stock in/out, adjustments, suppliers and purchases.",
-    permissions: perms({ dashboard: ["view"], products: ["view"], inventory: "all", suppliers: "all", reports: ["view"] }),
-  },
-  {
-    name: "Marketing Manager",
-    description: "Creates festival offers, flash sales, coupons and banners (subject to approval).",
-    permissions: perms({ dashboard: ["view"], promotions: ["view", "create", "edit", "export"], flash_sales: ["view", "create", "edit"], coupons: ["view", "create", "edit"], banners: ["view", "create", "edit"], products: ["view"], reports: ["view"] }),
-  },
-  {
-    name: "Customer Support",
-    description: "Helps customers with orders, returns and reviews.",
-    permissions: perms({ orders: ["view", "edit"], returns: ["view", "approve", "reject"], customers: ["view", "edit"], reviews: ["view", "approve", "reject"], support: ["view", "edit"], notifications: ["view"] }),
-  },
-  {
-    name: "Accountant",
-    description: "Payments, refunds, invoices and financial reports.",
-    permissions: perms({ dashboard: ["view"], orders: ["view", "export"], payments: ["view", "approve", "edit", "export"], invoices: "all", reports: "all" }),
-  },
-  {
-    name: "Content Manager",
-    description: "Homepage, CMS pages and banners.",
-    permissions: perms({ cms: "all", banners: "all", categories: ["view"] }),
-  },
-];
+/** Starting permissions of the demo Admin. The Super Admin changes them under Admin & Permissions. */
+const DEMO_ADMIN_PERMISSIONS = perms({ dashboard: ["view"], orders: ["view", "edit", "approve", "reject", "export"], returns: "all", invoices: "all", payments: ["view", "approve"], customers: ["view"], shipping: ["view"] });
 
 const CATEGORIES: [string, string[]][] = [
   ["Electronics", ["Televisions", "Audio & Speakers", "Mobile Accessories", "Computer Accessories"]],
@@ -163,7 +128,7 @@ async function main() {
   if (!uri) throw new Error("MONGODB_URI is not set");
   await mongoose.connect(uri);
   console.log("Connected.");
-  await Promise.all([User, Role, Category, Brand, Product, Setting, CmsPage, Location, ShippingZone, ShippingProvider, Coupon, InventoryMovement].map((m) => (m as typeof User).syncIndexes()));
+  await Promise.all([User, Category, Brand, Product, Setting, CmsPage, Location, ShippingZone, ShippingProvider, Coupon, InventoryMovement].map((m) => (m as typeof User).syncIndexes()));
 
   // Settings
   await Setting.updateOne(
@@ -179,12 +144,6 @@ async function main() {
     },
     { upsert: true },
   );
-
-  // Roles
-  for (const r of ROLES) {
-    await Role.updateOne({ slug: slug(r.name) }, { $setOnInsert: { name: r.name, slug: slug(r.name), description: r.description, permissions: r.permissions, isSystem: false } }, { upsert: true });
-  }
-  console.log(`Roles: ${ROLES.length}`);
 
   // Super Admin
   const email = process.env.SEED_SUPER_ADMIN_EMAIL?.toLowerCase().trim();
@@ -244,13 +203,11 @@ async function main() {
     const admEmail = env("DEMO_ADMIN_EMAIL")?.toLowerCase();
     const admPw = env("DEMO_ADMIN_PASSWORD");
     if (admEmail && admPw) {
-      const role = await Role.findOne({ slug: "order-manager" });
-      await User.updateOne(
-        { email: admEmail },
-        { $set: { kind: "admin", status: "active", role: role?._id, passwordHash: await bcrypt.hash(admPw, 12) }, $setOnInsert: { name: "Demo Order Manager", email: admEmail, username: "demoadmin", permissions: [] } },
-        { upsert: true },
-      );
-      console.log(`Demo admin (Order Manager) ready: ${admEmail}`);
+      // Only one Admin exists: an existing one is moved to the demo login and keeps its permissions.
+      const login = { email: admEmail, status: "active" as const, passwordHash: await bcrypt.hash(admPw, 12) };
+      const moved = await User.updateOne({ kind: "admin" }, { $set: login });
+      if (!moved.matchedCount) await User.create({ ...login, kind: "admin", name: "Demo Admin", username: "demoadmin", permissions: DEMO_ADMIN_PERMISSIONS });
+      console.log(`Demo admin ready: ${admEmail}`);
     }
   }
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { dashPage } from "@/lib/portal";
-import { hasPermission } from "@/lib/permissions";
+import { PROMOTION_KINDS, PROMOTION_MODULE, PROMOTION_MODULES, hasPermission, promotionKinds } from "@/lib/permissions";
 import { connectDB } from "@/lib/db";
 import { Promotion } from "@/models/marketing";
 import { escapeRegex, formatDate } from "@/lib/format";
@@ -13,19 +13,21 @@ import { approvePromotionAction, rejectPromotionAction } from "@/actions/admin/m
 
 export const metadata = { title: "Promotions" };
 
-const KIND_LABEL: Record<string, string> = { festival: "Festival Offers", special: "Special Sales", discount_campaign: "Discount Campaigns" };
+const KIND_LABEL = { festival: "Festival Offers", special: "Special Sales", discount_campaign: "Discount Campaigns" };
 
 export default async function PromotionsPage({ params, searchParams }: PageProps<"/[portal]/promotions">) {
-  const { base, staff } = await dashPage(params, "promotions");
   const sp = await searchParams;
-  const kind = sp1(sp, "kind");
+  const kind = PROMOTION_KINDS.find((k) => k === sp1(sp, "kind"));
+  const { base, staff } = await dashPage(params, kind ? PROMOTION_MODULE[kind] : PROMOTION_MODULES);
+  const viewable = promotionKinds(staff, "view");
+  const creatable = promotionKinds(staff, "create").filter((k) => !kind || k === kind);
   const q = sp1(sp, "q");
   const state = sp1(sp, "state");
   const page = pageNum(sp);
   await connectDB();
   const now = new Date();
-  const filter: Record<string, unknown> = {};
-  if (kind) filter.kind = kind;
+  const ofKind = { kind: kind ?? { $in: viewable } };
+  const filter: Record<string, unknown> = { ...ofKind };
   if (q) filter.$or = [{ name: new RegExp(escapeRegex(q), "i") }, { festivalName: new RegExp(escapeRegex(q), "i") }];
   if (state === "pending") filter.approvalStatus = "pending";
   if (state === "live") Object.assign(filter, { approvalStatus: "approved", isPublished: true, startsAt: { $lte: now }, endsAt: { $gt: now } });
@@ -36,18 +38,17 @@ export default async function PromotionsPage({ params, searchParams }: PageProps
   const [rows, total, pendingCount] = await Promise.all([
     Promotion.find(filter).sort({ approvalStatus: 1, startsAt: -1 }).skip((page - 1) * 20).limit(20).populate<{ createdBy: { _id: unknown; name: string } | null }>("createdBy", "name").lean(),
     Promotion.countDocuments(filter),
-    Promotion.countDocuments({ approvalStatus: "pending", ...(kind ? { kind } : {}) } as Record<string, unknown>),
+    Promotion.countDocuments({ approvalStatus: "pending", ...ofKind }),
   ]);
-  const canApprove = hasPermission(staff, "promotions", "approve");
   return (
     <div>
       <PageHeader
-        title={kind ? KIND_LABEL[kind] ?? "Promotions" : "All Promotions"}
+        title={kind ? KIND_LABEL[kind] : "All Promotions"}
         description="Festival offers, special sales and discount campaigns. Campaigns activate and expire automatically on schedule."
         actions={
           <>
             {pendingCount > 0 && <Link href={`${base}/promotions?state=pending${kind ? `&kind=${kind}` : ""}`} className="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-800">{pendingCount} awaiting approval</Link>}
-            {hasPermission(staff, "promotions", "create") && <LinkButton href={`${base}/promotions/new${kind ? `?kind=${kind}` : ""}`}><Plus className="size-4" /> New campaign</LinkButton>}
+            {creatable.length > 0 && <LinkButton href={`${base}/promotions/new${kind ? `?kind=${kind}` : ""}`}><Plus className="size-4" /> New campaign</LinkButton>}
           </>
         }
       />
@@ -56,7 +57,7 @@ export default async function PromotionsPage({ params, searchParams }: PageProps
         q={q}
         placeholder="Search campaign or festival…"
         selects={[
-          { name: "kind", label: "Type", value: kind, options: Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label })) },
+          { name: "kind", label: "Type", value: kind, options: viewable.map((k) => ({ value: k, label: KIND_LABEL[k] })) },
           { name: "state", label: "State", value: state, options: ["live", "scheduled", "pending", "draft", "rejected", "expired"].map((s) => ({ value: s, label: s })) },
         ]}
       />
@@ -73,10 +74,10 @@ export default async function PromotionsPage({ params, searchParams }: PageProps
           {
             header: "",
             cell: (r) =>
-              r.approvalStatus === "pending" && canApprove && (staff.isSuperAdmin || String(r.createdBy?._id ?? "") !== staff.id) ? (
+              r.approvalStatus === "pending" && hasPermission(staff, PROMOTION_MODULE[r.kind], "approve") && (staff.isSuperAdmin || String(r.createdBy?._id ?? "") !== staff.id) ? (
                 <div className="flex justify-end gap-1.5">
                   <ActionButton size="xs" action={approvePromotionAction.bind(null, String(r._id))}>Approve</ActionButton>
-                  {hasPermission(staff, "promotions", "reject") && <ActionButton size="xs" variant="ghost" className="text-rose-600" action={rejectPromotionAction.bind(null, String(r._id))} confirm="Reject this campaign?" withReason reasonLabel="Reason (sent to creator)" destructive confirmLabel="Reject">Reject</ActionButton>}
+                  {hasPermission(staff, PROMOTION_MODULE[r.kind], "reject") && <ActionButton size="xs" variant="ghost" className="text-rose-600" action={rejectPromotionAction.bind(null, String(r._id))} confirm="Reject this campaign?" withReason reasonLabel="Reason (sent to creator)" destructive confirmLabel="Reject">Reject</ActionButton>}
                 </div>
               ) : null,
           },
